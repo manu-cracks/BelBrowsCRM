@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#4b2e52"/>
+  <rect x="40" y="40" width="432" height="432" rx="88" fill="none" stroke="#e7dce6" stroke-opacity="0.35" stroke-width="4"/>
+  <text x="256" y="318" text-anchor="middle" font-family="'Playfair Display', Georgia, 'Times New Roman', serif" font-size="210" fill="#f6f1ee" letter-spacing="6">BP</text>
+  <line x1="196" y1="370" x2="316" y2="370" stroke="#f6c3a7" stroke-width="4" stroke-linecap="round"/>
+</svg>

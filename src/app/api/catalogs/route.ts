@@ -1,0 +1,291 @@
+import { NextResponse } from "next/server";
+import { requireSession } from "@/lib/auth";
+import { getAppEnv } from "@/lib/cloudflare";
+import {
+  getCachedAttendanceSettings,
+  getCachedBonusSettings,
+  getCachedSalonConfig,
+  getCachedServicesHierarchy,
+  getCachedSpecialistsCatalog,
+  invalidateKVKeys,
+  KV_KEYS,
+} from "@/lib/kv-cache";
+
+export async function GET() {
+  try {
+    const env = await getAppEnv();
+    await requireSession(["admin", "recepcionista"], env.SESSION_SECRET);
+
+    const [salonConfig, attendanceSettings, bonusSettings, hierarchy, specialistsCatalog] =
+      await Promise.all([
+        getCachedSalonConfig(env),
+        getCachedAttendanceSettings(env),
+        getCachedBonusSettings(env),
+        getCachedServicesHierarchy(env),
+        getCachedSpecialistsCatalog(env),
+      ]);
+
+    return NextResponse.json({
+      salonConfig,
+      attendanceSettings,
+      bonusSettings,
+      ...hierarchy,
+      ...specialistsCatalog,
+    });
+  } catch (err: any) {
+    return NextResponse.json(
+      { error: err?.message || "Error cargando catálogos" },
+      { status: err?.message?.startsWith("NO_AUTORIZADO") ? 401 : 500 }
+    );
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const env = await getAppEnv();
+    const user = await requireSession(["admin", "recepcionista"], env.SESSION_SECRET);
+    const body = (await request.json()) as any;
+    const action = body.action as string;
+
+    if (action === "update_salon_config") {
+      if (user.role !== "admin") {
+        return NextResponse.json({ error: "Solo admin puede editar configuración." }, { status: 403 });
+      }
+      await env.DB.prepare(
+        `UPDATE salon_config
+         SET business_name = ?, reference_advance_cents = ?, card_surcharge_pct = ?, updated_at = datetime('now')
+         WHERE id = 1`
+      )
+        .bind(
+          String(body.businessName || "Bell Pro System").trim(),
+          Math.max(0, Math.round(Number(body.referenceAdvanceCents ?? 1000))),
+          Math.max(0, Number(body.cardSurchargePct ?? 3.0))
+        )
+        .run();
+      await invalidateKVKeys(env.BELL_PRO_KV, [KV_KEYS.SALON_CONFIG]);
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === "update_attendance_settings") {
+      if (user.role !== "admin") {
+        return NextResponse.json({ error: "Solo admin puede editar turnos." }, { status: 403 });
+      }
+      await env.DB.prepare(
+        `UPDATE attendance_settings
+         SET weekday_entry_time = ?, weekday_exit_time = ?,
+             weekday_entry_tolerance_min = ?, weekday_exit_tolerance_min = ?,
+             sunday_entry_time = ?, sunday_exit_time = ?,
+             sunday_entry_tolerance_min = ?, sunday_exit_tolerance_min = ?,
+             updated_at = datetime('now')
+         WHERE id = 1`
+      )
+        .bind(
+          body.weekdayEntryTime,
+          body.weekdayExitTime,
+          Number(body.weekdayEntryToleranceMin),
+          Number(body.weekdayExitToleranceMin),
+          body.sundayEntryTime,
+          body.sundayExitTime,
+          Number(body.sundayEntryToleranceMin),
+          Number(body.sundayExitToleranceMin)
+        )
+        .run();
+      await invalidateKVKeys(env.BELL_PRO_KV, [KV_KEYS.ATTENDANCE_SETTINGS]);
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === "update_bonus_settings") {
+      if (user.role !== "admin") {
+        return NextResponse.json({ error: "Solo admin puede editar bonos." }, { status: 403 });
+      }
+      const stmts = (body.rules as Array<any>).map((r) =>
+        env.DB.prepare(
+          "UPDATE bonus_settings SET bonus_start_time = ?, is_active = ?, updated_at = datetime('now') WHERE day_of_week = ?"
+        ).bind(r.bonusStartTime, r.isActive ? 1 : 0, Number(r.dayOfWeek))
+      );
+      await env.DB.batch(stmts);
+      await invalidateKVKeys(env.BELL_PRO_KV, [KV_KEYS.BONUS_SETTINGS]);
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === "upsert_subcategory") {
+      if (user.role !== "admin") {
+        return NextResponse.json({ error: "Solo admin gestiona categorías." }, { status: 403 });
+      }
+      const id = body.id || `sub-${crypto.randomUUID()}`;
+      const name = String(body.name || "").trim();
+      if (!name || !body.categoryId) {
+        return NextResponse.json({ error: "Categoría y nombre son obligatorios." }, { status: 400 });
+      }
+      await env.DB.prepare(
+        `INSERT INTO service_subcategories (id, category_id, name, sort_order, is_active)
+         VALUES (?, ?, ?, ?, 1)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, sort_order = excluded.sort_order`
+      )
+        .bind(id, body.categoryId, name, Number(body.sortOrder ?? 10))
+        .run();
+      await invalidateKVKeys(env.BELL_PRO_KV, [KV_KEYS.SERVICES_HIERARCHY]);
+      return NextResponse.json({ success: true, id });
+    }
+
+    if (action === "upsert_service") {
+      if (user.role !== "admin") {
+        return NextResponse.json({ error: "Solo admin gestiona servicios." }, { status: 403 });
+      }
+      const cat = await env.DB.prepare("SELECT * FROM service_categories WHERE id = ?")
+        .bind(body.categoryId)
+        .first<any>();
+      if (!cat) return NextResponse.json({ error: "Categoría no válida." }, { status: 400 });
+
+      if (cat.business_unit === "micropigmentacion" && !body.subcategoryId) {
+        return NextResponse.json(
+          { error: "En Micropigmentación la subcategoría (Cejas, Labios u Ojos) es obligatoria." },
+          { status: 400 }
+        );
+      }
+
+      const id = body.id || `srv-${crypto.randomUUID()}`;
+      const isMicro = cat.business_unit === "micropigmentacion";
+      const commType = body.commissionType === "fixed" ? "fixed" : "percent";
+      const commVal = isMicro ? 0 : Math.max(0, Math.round(Number(body.commissionValue ?? 0)));
+
+      if (body.id) {
+        await env.DB.prepare(
+          `UPDATE services
+           SET business_unit = ?, category_id = ?, subcategory_id = ?, name = ?,
+               price_cents = ?, duration_minutes = ?, commission_type = ?,
+               commission_value = ?, sort_order = ?, is_active = ?, updated_at = datetime('now')
+           WHERE id = ?`
+        )
+          .bind(
+            cat.business_unit,
+            cat.id,
+            body.subcategoryId || null,
+            String(body.name).trim(),
+            Math.max(0, Math.round(Number(body.priceCents))),
+            Math.max(5, Math.round(Number(body.durationMinutes || 30))),
+            commType,
+            commVal,
+            Number(body.sortOrder ?? 0),
+            body.isActive === false ? 0 : 1,
+            id
+          )
+          .run();
+      } else {
+        await env.DB.prepare(
+          `INSERT INTO services (
+            id, business_unit, category_id, subcategory_id, name,
+            price_cents, duration_minutes, commission_type, commission_value, sort_order, is_active
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
+        )
+          .bind(
+            id,
+            cat.business_unit,
+            cat.id,
+            body.subcategoryId || null,
+            String(body.name).trim(),
+            Math.max(0, Math.round(Number(body.priceCents))),
+            Math.max(5, Math.round(Number(body.durationMinutes || 30))),
+            commType,
+            commVal,
+            Number(body.sortOrder ?? 0)
+          )
+          .run();
+      }
+
+      await invalidateKVKeys(env.BELL_PRO_KV, [KV_KEYS.SERVICES_HIERARCHY]);
+      return NextResponse.json({ success: true, id });
+    }
+
+    if (action === "upsert_specialist") {
+      if (user.role !== "admin") {
+        return NextResponse.json({ error: "Solo admin gestiona especialistas." }, { status: 403 });
+      }
+      const id = body.id || `esp-${crypto.randomUUID()}`;
+      const qrCode =
+        (body.qrCode && String(body.qrCode).trim()) ||
+        `BELLPRO-QR-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+
+      if (body.id) {
+        await env.DB.prepare(
+          `UPDATE specialists
+           SET full_name = ?, specialty = ?, rotation_order = ?, phone = ?, is_active = ?, updated_at = datetime('now')
+           WHERE id = ?`
+        )
+          .bind(
+            String(body.fullName).trim(),
+            String(body.specialty || "General").trim(),
+            Number(body.rotationOrder ?? 0),
+            body.phone ? String(body.phone).trim() : null,
+            body.isActive === false ? 0 : 1,
+            id
+          )
+          .run();
+      } else {
+        await env.DB.prepare(
+          `INSERT INTO specialists (id, full_name, specialty, rotation_order, qr_code, phone, is_active)
+           VALUES (?, ?, ?, ?, ?, ?, 1)`
+        )
+          .bind(
+            id,
+            String(body.fullName).trim(),
+            String(body.specialty || "General").trim(),
+            Number(body.rotationOrder ?? 0),
+            qrCode,
+            body.phone ? String(body.phone).trim() : null
+          )
+          .run();
+      }
+
+      if (Array.isArray(body.categoryIds)) {
+        const skillStmts: D1PreparedStatement[] = [
+          env.DB.prepare("DELETE FROM specialist_skills WHERE specialist_id = ?").bind(id),
+        ];
+        for (const catId of body.categoryIds as string[]) {
+          skillStmts.push(
+            env.DB.prepare(
+              "INSERT OR IGNORE INTO specialist_skills (id, specialist_id, category_id, service_id) VALUES (?, ?, ?, NULL)"
+            ).bind(`sk-${crypto.randomUUID()}`, id, catId)
+          );
+        }
+        await env.DB.batch(skillStmts);
+      }
+
+      await invalidateKVKeys(env.BELL_PRO_KV, [KV_KEYS.SPECIALISTS_CATALOG]);
+      return NextResponse.json({ success: true, id, qrCode });
+    }
+
+    if (action === "create_block") {
+      if (!body.specialistId || !body.startDate || !body.endDate || !body.reason) {
+        return NextResponse.json(
+          { error: "Especialista, rango de fechas y motivo son obligatorios." },
+          { status: 400 }
+        );
+      }
+      const id = `blk-${crypto.randomUUID()}`;
+      await env.DB.prepare(
+        `INSERT INTO specialist_blocks (id, specialist_id, start_date, end_date, reason, is_active, created_by)
+         VALUES (?, ?, ?, ?, ?, 1, ?)`
+      )
+        .bind(id, body.specialistId, body.startDate, body.endDate, String(body.reason).trim(), user.id)
+        .run();
+      await invalidateKVKeys(env.BELL_PRO_KV, [KV_KEYS.SPECIALISTS_CATALOG]);
+      return NextResponse.json({ success: true, id });
+    }
+
+    if (action === "deactivate_block") {
+      await env.DB.prepare("UPDATE specialist_blocks SET is_active = 0 WHERE id = ?")
+        .bind(body.blockId)
+        .run();
+      await invalidateKVKeys(env.BELL_PRO_KV, [KV_KEYS.SPECIALISTS_CATALOG]);
+      return NextResponse.json({ success: true });
+    }
+
+    return NextResponse.json({ error: "Acción no soportada." }, { status: 400 });
+  } catch (err: any) {
+    return NextResponse.json(
+      { error: err?.message || "Error actualizando catálogos" },
+      { status: 400 }
+    );
+  }
+}

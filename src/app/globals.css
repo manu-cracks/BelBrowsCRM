@@ -1,0 +1,155 @@
+@import "tailwindcss";
+
+/* ──────────────────────────────────────────────────────────────
+   BelBros · "Plum" design system
+   Cálido, editorial y sereno: crema + plum, serif Playfair Display
+   para títulos y cifras, Jost para el cuerpo y etiquetas.
+   ────────────────────────────────────────────────────────────── */
+@theme {
+  /* Tipografía (variables inyectadas por next/font en layout.tsx) */
+  --font-sans: var(--font-jost), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-playfair), "Playfair Display", Georgia, "Times New Roman", serif;
+
+  /* Neutros cálidos (de claro a oscuro) */
+  --color-paper: #f6f1ee;        /* lienzo / pozos internos */
+  --color-card: #fffdfb;         /* tarjetas */
+  --color-line: #ebe2e1;         /* bordes suaves */
+  --color-line-strong: #dacdcf;  /* bordes marcados / hover */
+  --color-faint: #b6a7ad;
+  --color-mute: #9a8992;
+  --color-sub: #7b6873;          /* texto secundario */
+  --color-body: #5b4657;         /* texto de cuerpo */
+  --color-body-strong: #463243;
+  --color-ink: #2d1a2b;          /* tinta principal */
+
+  /* Marca */
+  --color-plum: #4b2e52;         /* primario */
+  --color-plum-soft: #6e4c76;    /* acento / hover */
+  --color-lavender: #a78cab;     /* secundario */
+  --color-lilac: #efe6ef;        /* superficie dusted lilac */
+  --color-apricot: #f6c3a7;      /* acento cálido */
+  --color-apricot-soft: #fbe6da;
+
+  /* Estados: tonos apagados que armonizan con plum */
+  --color-rose-50: #fbf1f1;
+  --color-rose-100: #f5e1e2;
+  --color-rose-200: #eac6c9;
+  --color-rose-300: #dba4aa;
+  --color-rose-400: #c77d87;
+  --color-rose-500: #a9505f;
+  --color-rose-600: #924353;
+  --color-rose-700: #7d3846;
+  --color-rose-800: #652d39;
+
+  --color-emerald-50: #f0f5f1;
+  --color-emerald-100: #e0ebe2;
+  --color-emerald-200: #c3d7c8;
+  --color-emerald-300: #9dbea5;
+  --color-emerald-400: #77a282;
+  --color-emerald-500: #5b8a68;
+  --color-emerald-600: #4a7556;
+  --color-emerald-700: #3d6047;
+
+  --color-sky-50: #f0f4f7;
+  --color-sky-100: #e0e8ef;
+  --color-sky-200: #c2d2df;
+  --color-sky-500: #5b7e9c;
+  --color-sky-600: #4b6a85;
+  --color-sky-700: #3e576d;
+
+  --color-purple-500: #8d6f94;
+  --color-purple-600: #765a7d;
+  --color-purple-700: #62496a;
+
+  /* Sombras suaves, tintadas de plum */
+  --shadow-soft: 0 1px 2px rgb(75 46 82 / 0.04), 0 10px 30px -18px rgb(75 46 82 / 0.22);
+  --shadow-float: 0 2px 6px rgb(75 46 82 / 0.06), 0 30px 60px -24px rgb(45 26 43 / 0.35);
+}
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  background-color: var(--color-paper);
+}
+
+body {
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01";
+  letter-spacing: 0.005em;
+}
+
+@layer base {
+  ::placeholder {
+    color: var(--color-mute);
+    opacity: 1;
+  }
+
+  input,
+  select,
+  textarea {
+    accent-color: var(--color-plum);
+  }
+
+  table thead th {
+    font-weight: 500;
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-line-strong);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@utility eyebrow {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--color-sub);
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  #thermal-ticket-print-area,
+  #thermal-ticket-print-area * {
+    visibility: visible !important;
+    color: #000000 !important;
+    border-color: #000000 !important;
+  }
+  #thermal-ticket-print-area {
+    position: fixed !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 80mm !important;
+    background: #ffffff !important;
+    padding: 4mm !important;
+    box-shadow: none !important;
+    font-family: ui-monospace, "Courier New", monospace !important;
+  }
+}
+
+/* Iconografía de línea fina, como en la referencia */
+svg.lucide {
+  stroke-width: 1.5;
+}
+
+/* Playfair con cifras alineadas (evita que el 0 parezca una "o") */
+.font-display {
+  font-variant-numeric: lining-nums;
+}

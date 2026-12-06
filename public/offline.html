@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bell Pro System — Sin Conexión</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #f6f1ee;
+        color: #2d1a2b;
+        font-family: Jost, ui-sans-serif, system-ui, -apple-system, sans-serif;
+        padding: 16px;
+      }
+      .card {
+        max-width: 380px;
+        width: 100%;
+        background: #fffdfb;
+        border: 1px solid #ebe2e1;
+        box-shadow: 0 10px 30px -18px rgba(75, 46, 82, 0.22);
+        border-radius: 24px;
+        padding: 28px;
+        text-align: center;
+      }
+      .badge {
+        width: 56px;
+        height: 56px;
+        margin: 0 auto 14px;
+        border-radius: 16px;
+        background: #efe6ef;
+        border: 1px solid #dacdcf;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #4b2e52;
+        font-size: 22px;
+        font-family: "Playfair Display", Georgia, serif;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 26px;
+        font-weight: 400;
+        font-family: "Playfair Display", Georgia, serif;
+      }
+      p {
+        margin: 0 0 20px;
+        font-size: 13px;
+        color: #7b6873;
+        line-height: 1.5;
+      }
+      button {
+        width: 100%;
+        padding: 12px 16px;
+        border: 0;
+        border-radius: 12px;
+        background: #4b2e52;
+        color: #f6f1ee;
+        font-weight: 500;
+        letter-spacing: 0.04em;
+        font-size: 14px;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="badge">BP</div>
+      <h1>Sin conexión a internet</h1>
+      <p>
+        Bell Pro System necesita conexión activa con Cloudflare para consultar citas,
+        caja y stock en tiempo real con seguridad.
+      </p>
+      <button onclick="window.location.reload()">Reintentar Conexión</button>
+    </div>
+  </body>
+</html>

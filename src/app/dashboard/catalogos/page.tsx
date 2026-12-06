@@ -1,0 +1,849 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import { CalendarOff, FolderTree, Plus, Settings, ShieldCheck, Users, X } from "lucide-react";
+import { formatSoles, solesToCents } from "@/lib/finance-math";
+import type {
+  AttendanceSettings,
+  BonusSetting,
+  SalonConfig,
+  ServiceCategory,
+  ServiceRecord,
+  ServiceSubcategory,
+  SpecialistBlock,
+  SpecialistRecord,
+  SpecialistSkill,
+  UserRole,
+} from "@/lib/types";
+
+export default function CatalogosPage() {
+  const [tab, setTab] = useState<"servicios" | "especialistas" | "config">("servicios");
+  const [userRole, setUserRole] = useState<UserRole>("recepcionista");
+  const [categories, setCategories] = useState<ServiceCategory[]>([]);
+  const [subcategories, setSubcategories] = useState<ServiceSubcategory[]>([]);
+  const [services, setServices] = useState<ServiceRecord[]>([]);
+  const [specialists, setSpecialists] = useState<SpecialistRecord[]>([]);
+  const [skills, setSkills] = useState<SpecialistSkill[]>([]);
+  const [blocks, setBlocks] = useState<SpecialistBlock[]>([]);
+  const [salonConfig, setSalonConfig] = useState<SalonConfig | null>(null);
+  const [attSettings, setAttSettings] = useState<AttendanceSettings | null>(null);
+  const [bonusSettings, setBonusSettings] = useState<BonusSetting[]>([]);
+  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  // Form Nuevo Servicio
+  const [srvCatId, setSrvCatId] = useState("cat-pestanas");
+  const [srvSubId, setSrvSubId] = useState("");
+  const [srvName, setSrvName] = useState("");
+  const [srvPrice, setSrvPrice] = useState("50");
+  const [srvDuration, setSrvDuration] = useState("60");
+  const [srvCommType, setSrvCommType] = useState<"percent" | "fixed">("percent");
+  const [srvCommVal, setSrvCommVal] = useState("35");
+
+  // Form Especialista
+  const [espName, setEspName] = useState("");
+  const [espSpecialty, setEspSpecialty] = useState("Pestañas & Spa");
+  const [espPhone, setEspPhone] = useState("");
+  const [espRotation, setEspRotation] = useState("1");
+  const [espCatIds, setEspCatIds] = useState<string[]>([]);
+
+  // Form Bloqueo Largo
+  const [blkSpecId, setBlkSpecId] = useState("");
+  const [blkStart, setBlkStart] = useState("");
+  const [blkEnd, setBlkEnd] = useState("");
+  const [blkReason, setBlkReason] = useState("");
+
+  // Config
+  const [cfgName, setCfgName] = useState("Bell Pro System");
+  const [cfgAdvance, setCfgAdvance] = useState("10");
+  const [cfgCardPct, setCfgCardPct] = useState("3");
+
+  const loadCatalogs = useCallback(async () => {
+    const [meRes, catRes] = await Promise.all([
+      fetch("/api/auth/me", { cache: "no-store" }),
+      fetch("/api/catalogs", { cache: "no-store" }),
+    ]);
+    if (meRes.ok) {
+      const me = (await meRes.json()) as { user: { role: UserRole } };
+      setUserRole(me.user.role);
+    }
+    if (catRes.ok) {
+      const d = (await catRes.json()) as any;
+      setCategories(d.categories || []);
+      setSubcategories(d.subcategories || []);
+      setServices(d.services || []);
+      setSpecialists(d.specialists || []);
+      setSkills(d.skills || []);
+      setBlocks(d.blocks || []);
+      setSalonConfig(d.salonConfig);
+      setAttSettings(d.attendanceSettings);
+      setBonusSettings(d.bonusSettings || []);
+      if (d.salonConfig) {
+        setCfgName(d.salonConfig.business_name);
+        setCfgAdvance(((d.salonConfig.reference_advance_cents || 1000) / 100).toString());
+        setCfgCardPct(String(d.salonConfig.card_surcharge_pct ?? 3));
+      }
+      if (d.specialists?.length > 0 && !blkSpecId) {
+        setBlkSpecId(d.specialists[0].id);
+      }
+    }
+  }, [blkSpecId]);
+
+  useEffect(() => {
+    loadCatalogs();
+  }, [loadCatalogs]);
+
+  const selectedCategory = categories.find((c) => c.id === srvCatId);
+  const availableSubs = subcategories.filter((sc) => sc.category_id === srvCatId);
+
+  const handleSaveService = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    const res = await fetch("/api/catalogs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "upsert_service",
+        categoryId: srvCatId,
+        subcategoryId: srvSubId || null,
+        name: srvName,
+        priceCents: solesToCents(srvPrice),
+        durationMinutes: Number(srvDuration),
+        commissionType: srvCommType,
+        commissionValue:
+          srvCommType === "fixed" ? solesToCents(srvCommVal) : Number(srvCommVal),
+      }),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      setFeedback({ type: "err", text: data.error || "Error guardando servicio." });
+      return;
+    }
+    setSrvName("");
+    setFeedback({ type: "ok", text: "Servicio creado y caché KV invalidada." });
+    loadCatalogs();
+  };
+
+  const handleSaveSpecialist = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    const res = await fetch("/api/catalogs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "upsert_specialist",
+        fullName: espName,
+        specialty: espSpecialty,
+        phone: espPhone,
+        rotationOrder: Number(espRotation),
+        categoryIds: espCatIds,
+      }),
+    });
+    const data = (await res.json()) as { error?: string; qrCode?: string };
+    if (!res.ok) {
+      setFeedback({ type: "err", text: data.error || "Error guardando especialista." });
+      return;
+    }
+    setEspName("");
+    setEspPhone("");
+    setEspCatIds([]);
+    setFeedback({
+      type: "ok",
+      text: `Especialista registrada con QR ${data.qrCode} (caché KV actualizada).`,
+    });
+    loadCatalogs();
+  };
+
+  const handleCreateBlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch("/api/catalogs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "create_block",
+        specialistId: blkSpecId,
+        startDate: blkStart,
+        endDate: blkEnd,
+        reason: blkReason,
+      }),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      setFeedback({ type: "err", text: data.error || "Error creando permiso largo." });
+      return;
+    }
+    setBlkReason("");
+    setFeedback({ type: "ok", text: "Permiso largo registrado. Agenda bloqueada en esas fechas." });
+    loadCatalogs();
+  };
+
+  const handleDeactivateBlock = async (blockId: string) => {
+    await fetch("/api/catalogs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "deactivate_block", blockId }),
+    });
+    loadCatalogs();
+  };
+
+  const handleSaveConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res1 = await fetch("/api/catalogs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "update_salon_config",
+        businessName: cfgName,
+        referenceAdvanceCents: solesToCents(cfgAdvance),
+        cardSurchargePct: Number(cfgCardPct),
+      }),
+    });
+    if (attSettings) {
+      await fetch("/api/catalogs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_attendance_settings",
+          weekdayEntryTime: attSettings.weekday_entry_time,
+          weekdayExitTime: attSettings.weekday_exit_time,
+          weekdayEntryToleranceMin: attSettings.weekday_entry_tolerance_min,
+          weekdayExitToleranceMin: attSettings.weekday_exit_tolerance_min,
+          sundayEntryTime: attSettings.sunday_entry_time,
+          sundayExitTime: attSettings.sunday_exit_time,
+          sundayEntryToleranceMin: attSettings.sunday_entry_tolerance_min,
+          sundayExitToleranceMin: attSettings.sunday_exit_tolerance_min,
+        }),
+      });
+    }
+    if (bonusSettings.length > 0) {
+      await fetch("/api/catalogs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_bonus_settings",
+          rules: bonusSettings.map((b) => ({
+            dayOfWeek: b.day_of_week,
+            bonusStartTime: b.bonus_start_time,
+            isActive: b.is_active === 1,
+          })),
+        }),
+      });
+    }
+    if (res1.ok) {
+      setFeedback({ type: "ok", text: "Configuración global guardada y caché KV invalidada." });
+      loadCatalogs();
+    } else {
+      const err = (await res1.json()) as { error?: string };
+      setFeedback({ type: "err", text: err.error || "Solo admin puede guardar configuración." });
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="eyebrow mb-2">Configuración</div>
+          <h1 className="font-display text-3xl sm:text-4xl leading-tight font-normal text-ink tracking-tight">Catálogos (3 Niveles), Equipo y Config</h1>
+          <p className="text-xs text-sub">
+            Lectura acelerada desde Cloudflare KV con invalidación automática al editar
+          </p>
+        </div>
+
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setTab("servicios")}
+            className={`px-3.5 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 cursor-pointer ${
+              tab === "servicios"
+                ? "bg-plum text-paper"
+                : "bg-card border border-line text-body"
+            }`}
+          >
+            <FolderTree className="w-4 h-4" />
+            Servicios
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("especialistas")}
+            className={`px-3.5 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 cursor-pointer ${
+              tab === "especialistas"
+                ? "bg-plum text-paper"
+                : "bg-card border border-line text-body"
+            }`}
+          >
+            <Users className="w-4 h-4" />
+            Especialistas y Permisos
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("config")}
+            className={`px-3.5 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 cursor-pointer ${
+              tab === "config"
+                ? "bg-plum text-paper"
+                : "bg-card border border-line text-body"
+            }`}
+          >
+            <Settings className="w-4 h-4" />
+            Configuración
+          </button>
+        </div>
+      </div>
+
+      {feedback && (
+        <div
+          className={`p-3 rounded-xl border text-xs flex justify-between ${
+            feedback.type === "ok"
+              ? "bg-emerald-50 border-emerald-500/40 text-emerald-700"
+              : "bg-rose-50 border-rose-500/40 text-rose-700"
+          }`}
+        >
+          <span>{feedback.text}</span>
+          <button type="button" onClick={() => setFeedback(null)}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {tab === "servicios" && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          {userRole === "admin" && (
+            <form
+              onSubmit={handleSaveService}
+              className="bg-card border border-line rounded-2xl p-5 space-y-3 h-fit shadow-soft"
+            >
+              <h2 className="text-[11px] font-medium uppercase tracking-[0.22em] text-ink flex items-center gap-2">
+                <Plus className="w-4 h-4 text-plum" />
+                Agregar Servicio (3 Niveles)
+              </h2>
+              <div>
+                <label className="text-xs text-sub block mb-1">
+                  Nivel 1 &amp; 2: Unidad y Categoría
+                </label>
+                <select
+                  value={srvCatId}
+                  onChange={(e) => {
+                    setSrvCatId(e.target.value);
+                    setSrvSubId("");
+                  }}
+                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      [{c.business_unit === "micropigmentacion" ? "MICRO" : "SALÓN & SPA"}] {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs text-sub block mb-1">
+                  Nivel 3: Subcategoría{" "}
+                  {selectedCategory?.business_unit === "micropigmentacion"
+                    ? "(Obligatoria)"
+                    : "(Opcional)"}
+                </label>
+                <select
+                  required={selectedCategory?.business_unit === "micropigmentacion"}
+                  value={srvSubId}
+                  onChange={(e) => setSrvSubId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                >
+                  <option value="">-- Ninguna / General --</option>
+                  {availableSubs.map((sc) => (
+                    <option key={sc.id} value={sc.id}>
+                      {sc.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <input
+                type="text"
+                required
+                value={srvName}
+                onChange={(e) => setSrvName(e.target.value)}
+                placeholder="Nombre del servicio"
+                className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+              />
+
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  step="0.5"
+                  required
+                  value={srvPrice}
+                  onChange={(e) => setSrvPrice(e.target.value)}
+                  placeholder="Precio S/"
+                  className="px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                />
+                <input
+                  type="number"
+                  min="5"
+                  step="5"
+                  required
+                  value={srvDuration}
+                  onChange={(e) => setSrvDuration(e.target.value)}
+                  placeholder="Duración (min)"
+                  className="px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                />
+              </div>
+
+              {selectedCategory?.business_unit !== "micropigmentacion" && (
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={srvCommType}
+                    onChange={(e) => setSrvCommType(e.target.value as "percent" | "fixed")}
+                    className="px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                  >
+                    <option value="percent">% Comisión</option>
+                    <option value="fixed">Monto Fijo S/</option>
+                  </select>
+                  <input
+                    type="number"
+                    min="0"
+                    value={srvCommVal}
+                    onChange={(e) => setSrvCommVal(e.target.value)}
+                    placeholder="Valor comisión"
+                    className="px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                  />
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs cursor-pointer"
+              >
+                Guardar Servicio
+              </button>
+            </form>
+          )}
+
+          <div
+            className={`${
+              userRole === "admin" ? "lg:col-span-2" : "lg:col-span-3"
+            } bg-card border border-line rounded-2xl p-5 space-y-3 overflow-x-auto`}
+          >
+            <h2 className="text-[11px] font-medium uppercase tracking-[0.22em] text-ink">
+              Catálogo Activo ({services.length} servicios)
+            </h2>
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-line text-sub">
+                  <th className="py-2">Unidad / Categoría</th>
+                  <th className="py-2">Subcategoría</th>
+                  <th className="py-2">Servicio</th>
+                  <th className="py-2 text-right">Duración</th>
+                  <th className="py-2 text-right">Comisión</th>
+                  <th className="py-2 text-right">Precio</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {services.map((s) => (
+                  <tr key={s.id}>
+                    <td className="py-2">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-medium mr-1.5 ${
+                          s.business_unit === "micropigmentacion"
+                            ? "bg-plum/20 text-plum-soft"
+                            : "bg-line text-body"
+                        }`}
+                      >
+                        {s.business_unit === "micropigmentacion" ? "MICRO" : "SPA"}
+                      </span>
+                      {s.category_name}
+                    </td>
+                    <td className="py-2 text-sub">{s.subcategory_name || "—"}</td>
+                    <td className="py-2 font-medium text-ink">{s.name}</td>
+                    <td className="py-2 text-right text-body">{s.duration_minutes}m</td>
+                    <td className="py-2 text-right text-sub">
+                      {s.business_unit === "micropigmentacion"
+                        ? "0% (Dueña)"
+                        : s.commission_type === "fixed"
+                          ? formatSoles(s.commission_value)
+                          : `${s.commission_value}%`}
+                    </td>
+                    <td className="py-2 text-right font-medium text-plum-soft">
+                      {formatSoles(s.price_cents)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === "especialistas" && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {userRole === "admin" && (
+            <form
+              onSubmit={handleSaveSpecialist}
+              className="bg-card border border-line rounded-2xl p-5 space-y-3 shadow-soft"
+            >
+              <h2 className="text-[11px] font-medium uppercase tracking-[0.22em] text-ink">Nueva Especialista (Sin Login)</h2>
+              <input
+                type="text"
+                required
+                value={espName}
+                onChange={(e) => setEspName(e.target.value)}
+                placeholder="Nombre completo"
+                className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  required
+                  value={espSpecialty}
+                  onChange={(e) => setEspSpecialty(e.target.value)}
+                  placeholder="Especialidad"
+                  className="px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                />
+                <input
+                  type="text"
+                  value={espPhone}
+                  onChange={(e) => setEspPhone(e.target.value)}
+                  placeholder="Celular"
+                  className="px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                />
+              </div>
+              <input
+                type="number"
+                min="0"
+                value={espRotation}
+                onChange={(e) => setEspRotation(e.target.value)}
+                placeholder="Orden de rotación"
+                className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+              />
+              <div className="space-y-1.5">
+                <div className="text-xs text-sub">Habilidades por Categoría:</div>
+                <div className="flex flex-wrap gap-2">
+                  {categories.map((c) => {
+                    const checked = espCatIds.includes(c.id);
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() =>
+                          setEspCatIds((prev) =>
+                            checked ? prev.filter((id) => id !== c.id) : [...prev, c.id]
+                          )
+                        }
+                        className={`px-2.5 py-1 rounded-lg text-xs cursor-pointer ${
+                          checked
+                            ? "bg-plum text-paper font-medium"
+                            : "bg-paper border border-line text-body"
+                        }`}
+                      >
+                        {c.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs cursor-pointer"
+              >
+                Registrar Especialista y Generar QR
+              </button>
+            </form>
+          )}
+
+          {/* Bloqueos y Permisos Largos */}
+          <form
+            onSubmit={handleCreateBlock}
+            className="bg-card border border-line rounded-2xl p-5 space-y-3 shadow-soft"
+          >
+            <h2 className="text-[11px] font-medium uppercase tracking-[0.22em] text-ink flex items-center gap-2">
+              <CalendarOff className="w-4 h-4 text-rose-600" />
+              Permisos Largos / Bloqueos de Agenda (1–2 Semanas)
+            </h2>
+            <select
+              required
+              value={blkSpecId}
+              onChange={(e) => setBlkSpecId(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+            >
+              {specialists.map((sp) => (
+                <option key={sp.id} value={sp.id}>
+                  {sp.full_name}
+                </option>
+              ))}
+            </select>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-[11px] text-sub block mb-1">Fecha Inicio</label>
+                <input
+                  type="date"
+                  required
+                  value={blkStart}
+                  onChange={(e) => setBlkStart(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] text-sub block mb-1">Fecha Fin</label>
+                <input
+                  type="date"
+                  required
+                  value={blkEnd}
+                  onChange={(e) => setBlkEnd(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                />
+              </div>
+            </div>
+            <input
+              type="text"
+              required
+              value={blkReason}
+              onChange={(e) => setBlkReason(e.target.value)}
+              placeholder="Motivo (ej. Viaje familiar 10 días / Descanso médico)"
+              className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+            />
+            <button
+              type="submit"
+              className="w-full py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-card font-medium text-xs cursor-pointer"
+            >
+              Bloquear Agenda en Rango
+            </button>
+          </form>
+
+          {/* Listado Especialistas y Bloqueos */}
+          <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="bg-card border border-line rounded-2xl p-5 space-y-2 shadow-soft">
+              <h3 className="text-[10px] font-medium uppercase tracking-[0.22em] text-sub">
+                Equipo Activo ({specialists.length})
+              </h3>
+              {specialists.map((sp) => {
+                const spSkills = skills
+                  .filter((sk) => sk.specialist_id === sp.id)
+                  .map((sk) => categories.find((c) => c.id === sk.category_id)?.name)
+                  .filter(Boolean);
+                return (
+                  <div
+                    key={sp.id}
+                    className="p-3 rounded-xl bg-paper border border-line text-xs flex justify-between items-center"
+                  >
+                    <div>
+                      <div className="font-medium text-ink">{sp.full_name}</div>
+                      <div className="text-sub">
+                        {sp.specialty} · QR: <span className="font-mono text-plum-soft">{sp.qr_code}</span>
+                      </div>
+                      {spSkills.length > 0 && (
+                        <div className="text-[11px] text-sky-700 mt-0.5">
+                          Habilidades: {spSkills.join(", ")}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="bg-card border border-line rounded-2xl p-5 space-y-2 shadow-soft">
+              <h3 className="text-[10px] font-medium uppercase tracking-[0.22em] text-sub">
+                Bloqueos Activos ({blocks.length})
+              </h3>
+              {blocks.length === 0 ? (
+                <div className="text-xs text-mute">Sin bloqueos activos.</div>
+              ) : (
+                blocks.map((b) => (
+                  <div
+                    key={b.id}
+                    className="p-3 rounded-xl bg-paper border border-rose-100 text-xs flex justify-between items-center"
+                  >
+                    <div>
+                      <div className="font-medium text-ink">{b.specialist_name}</div>
+                      <div className="text-rose-700">
+                        {b.start_date} al {b.end_date} · {b.reason}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeactivateBlock(b.id)}
+                      className="px-2.5 py-1 rounded-lg bg-line text-body cursor-pointer"
+                    >
+                      Quitar
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === "config" && salonConfig && attSettings && (
+        <form
+          onSubmit={handleSaveConfig}
+          className="bg-card border border-line rounded-2xl p-5 space-y-5 shadow-soft"
+        >
+          <div className="flex items-center justify-between border-b border-line pb-3">
+            <h2 className="text-[11px] font-medium uppercase tracking-[0.22em] text-ink flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-plum" />
+              Parámetros Globales del Salón (Solo Admin)
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div>
+              <label className="text-sub block mb-1">Nombre del Negocio</label>
+              <input
+                type="text"
+                value={cfgName}
+                onChange={(e) => setCfgName(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-ink"
+              />
+            </div>
+            <div>
+              <label className="text-sub block mb-1">Adelanto Referencial (S/)</label>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={cfgAdvance}
+                onChange={(e) => setCfgAdvance(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-ink"
+              />
+            </div>
+            <div>
+              <label className="text-sub block mb-1">Recargo Pago Tarjeta (%)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.5"
+                value={cfgCardPct}
+                onChange={(e) => setCfgCardPct(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-ink"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div className="p-4 rounded-xl bg-paper border border-line space-y-2">
+              <div className="font-medium text-plum-soft">Horario Lunes a Sábado</div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="time"
+                  value={attSettings.weekday_entry_time}
+                  onChange={(e) =>
+                    setAttSettings({ ...attSettings, weekday_entry_time: e.target.value })
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-card border border-line text-ink"
+                />
+                <input
+                  type="time"
+                  value={attSettings.weekday_exit_time}
+                  onChange={(e) =>
+                    setAttSettings({ ...attSettings, weekday_exit_time: e.target.value })
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-card border border-line text-ink"
+                />
+                <input
+                  type="number"
+                  value={attSettings.weekday_entry_tolerance_min}
+                  onChange={(e) =>
+                    setAttSettings({
+                      ...attSettings,
+                      weekday_entry_tolerance_min: Number(e.target.value),
+                    })
+                  }
+                  placeholder="Tol. entrada (min)"
+                  className="px-3 py-1.5 rounded-lg bg-card border border-line text-ink"
+                />
+                <input
+                  type="number"
+                  value={attSettings.weekday_exit_tolerance_min}
+                  onChange={(e) =>
+                    setAttSettings({
+                      ...attSettings,
+                      weekday_exit_tolerance_min: Number(e.target.value),
+                    })
+                  }
+                  placeholder="Tol. salida (min)"
+                  className="px-3 py-1.5 rounded-lg bg-card border border-line text-ink"
+                />
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-paper border border-line space-y-2">
+              <div className="font-medium text-plum-soft">Horario Domingos</div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="time"
+                  value={attSettings.sunday_entry_time}
+                  onChange={(e) =>
+                    setAttSettings({ ...attSettings, sunday_entry_time: e.target.value })
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-card border border-line text-ink"
+                />
+                <input
+                  type="time"
+                  value={attSettings.sunday_exit_time}
+                  onChange={(e) =>
+                    setAttSettings({ ...attSettings, sunday_exit_time: e.target.value })
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-card border border-line text-ink"
+                />
+                <input
+                  type="number"
+                  value={attSettings.sunday_entry_tolerance_min}
+                  onChange={(e) =>
+                    setAttSettings({
+                      ...attSettings,
+                      sunday_entry_tolerance_min: Number(e.target.value),
+                    })
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-card border border-line text-ink"
+                />
+                <input
+                  type="number"
+                  value={attSettings.sunday_exit_tolerance_min}
+                  onChange={(e) =>
+                    setAttSettings({
+                      ...attSettings,
+                      sunday_exit_tolerance_min: Number(e.target.value),
+                    })
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-card border border-line text-ink"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2 text-xs">
+            <div className="font-medium text-ink">Corte Diario para Horas Extra Remuneradas</div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+              {bonusSettings.map((b, idx) => (
+                <div key={b.day_of_week} className="p-2.5 rounded-xl bg-paper border border-line space-y-1">
+                  <div className="font-medium text-plum-soft">{b.day_name}</div>
+                  <input
+                    type="time"
+                    value={b.bonus_start_time}
+                    onChange={(e) =>
+                      setBonusSettings((prev) =>
+                        prev.map((x, i) =>
+                          i === idx ? { ...x, bonus_start_time: e.target.value } : x
+                        )
+                      )
+                    }
+                    className="w-full px-2 py-1 rounded bg-card border border-line text-ink"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {userRole === "admin" && (
+            <button
+              type="submit"
+              className="px-5 py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs cursor-pointer"
+            >
+              Guardar Configuración e Invalidar Caché KV
+            </button>
+          )}
+        </form>
+      )}
+    </div>
+  );
+}
