@@ -131,6 +131,15 @@ body {
   color: var(--color-sub);
 }
 
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @media print {
   body * {
     visibility: hidden !important;

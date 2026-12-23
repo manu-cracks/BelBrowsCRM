@@ -259,7 +259,7 @@ export function AppShell({
 
   const renderSidebarCard = (onNavigate?: () => void, showClose?: boolean) => (
     <div className="h-full p-[5px] rounded-[24px] bg-[#fffdfb]/85 border border-[#e4d8d4] shadow-[0_14px_38px_-18px_rgba(75,46,82,0.22)]">
-      <div className="relative h-full rounded-[19px] border border-[#dfd2ce] bg-gradient-to-b from-[#fffdfb] via-[#faf4f1] to-[#f4ebe7] px-4 py-5 flex flex-col justify-between overflow-y-auto overflow-x-hidden">
+      <div className="relative h-full rounded-[19px] border border-[#dfd2ce] bg-gradient-to-b from-[#fffdfb] via-[#faf4f1] to-[#f4ebe7] px-4 py-5 flex flex-col justify-between overflow-y-auto overflow-x-hidden no-scrollbar">
         <SidebarCornerBotanicals />
 
         <div className="relative z-10 space-y-5">
