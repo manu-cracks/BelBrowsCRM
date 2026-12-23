@@ -340,7 +340,9 @@ export default function AgendaPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="eyebrow mb-2">Agenda</div>
-          <h1 className="font-display text-3xl sm:text-4xl leading-tight font-normal text-ink tracking-tight">Agenda y Atención de Citas</h1>
+          <h1 className="font-display text-3xl sm:text-4xl leading-tight font-normal tracking-tight animate-title-shimmer inline-block">
+            Agenda y Atención de Citas
+          </h1>
           <p className="text-xs text-sub">
             Bloques de 30 min · Cita WhatsApp o Sin Cita (Walk-in) · Prorrateo exacto en soles enteros
           </p>
