@@ -20,8 +20,26 @@ import {
   X,
 } from "lucide-react";
 import { formatSoles } from "@/lib/finance-math";
+import { getCategoryVisual } from "@/lib/category-theme";
 import { AnimatedSoles } from "@/components/AnimatedSoles";
+import { ToastBanner } from "@/components/ToastBanner";
 import type { DashboardSummary, PeriodType, UserRole } from "@/lib/types";
+
+function getLimaGreeting(): string {
+  try {
+    const hourStr = new Date().toLocaleTimeString("en-GB", {
+      timeZone: "America/Lima",
+      hour: "2-digit",
+      hour12: false,
+    });
+    const h = Number(hourStr);
+    if (h < 12) return "Buenos días";
+    if (h < 19) return "Buenas tardes";
+    return "Buenas noches";
+  } catch {
+    return "Resumen del día";
+  }
+}
 
 export function DashboardClient({
   initialSummary,
@@ -181,7 +199,7 @@ export function DashboardClient({
       {/* Header & Filtros */}
       <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-5">
         <div>
-          <div className="eyebrow mb-2">Resumen del día</div>
+          <div className="eyebrow mb-2">{getLimaGreeting()} · Resumen ejecutivo</div>
           <h1 className="font-display text-3xl sm:text-4xl leading-tight font-normal text-ink tracking-tight">
             Dashboard Consolidado en Tiempo Real
           </h1>
@@ -225,12 +243,11 @@ export function DashboardClient({
       </div>
 
       {actionMsg && (
-        <div className="p-3 rounded-xl bg-lilac border border-plum/40 text-plum text-xs flex items-center justify-between">
-          <span>{actionMsg}</span>
-          <button type="button" onClick={() => setActionMsg(null)} className="text-plum">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+        <ToastBanner
+          type="ok"
+          text={actionMsg}
+          onClose={() => setActionMsg(null)}
+        />
       )}
 
       {/* 1. KPIs Financieros del Día */}
@@ -358,6 +375,55 @@ export function DashboardClient({
             </div>
           </div>
         </div>
+
+        {/* Barra proporcional de mezcla de pagos */}
+        {(() => {
+          const payTotal =
+            summary.paymentBreakdown.efectivoCents +
+            summary.paymentBreakdown.yapeCents +
+            summary.paymentBreakdown.tarjetaBaseCents;
+          const pctCash = payTotal > 0 ? Math.round((summary.paymentBreakdown.efectivoCents / payTotal) * 100) : 0;
+          const pctYape = payTotal > 0 ? Math.round((summary.paymentBreakdown.yapeCents / payTotal) * 100) : 0;
+          const pctCard = payTotal > 0 ? Math.max(0, 100 - pctCash - pctYape) : 0;
+          return (
+            <div className="space-y-1.5 pt-1">
+              <div className="h-2 w-full rounded-full bg-paper overflow-hidden flex border border-line">
+                {payTotal > 0 ? (
+                  <>
+                    <div
+                      className="h-full bg-emerald-500 transition-all duration-500"
+                      style={{ width: `${pctCash}%` }}
+                      title={`Efectivo ${pctCash}%`}
+                    />
+                    <div
+                      className="h-full bg-purple-600 transition-all duration-500"
+                      style={{ width: `${pctYape}%` }}
+                      title={`Yape ${pctYape}%`}
+                    />
+                    <div
+                      className="h-full bg-sky-500 transition-all duration-500"
+                      style={{ width: `${pctCard}%` }}
+                      title={`Tarjeta ${pctCard}%`}
+                    />
+                  </>
+                ) : (
+                  <div className="h-full w-full bg-line/60" />
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-4 text-[11px] text-sub tabular-nums">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" /> Efectivo {pctCash}%
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-purple-600" /> Yape {pctYape}%
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-sky-500" /> Tarjeta {pctCard}%
+                </span>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* 3. Producción Separada: Salón & Spa vs Micropigmentación */}
@@ -368,30 +434,66 @@ export function DashboardClient({
               <Scissors className="w-4 h-4 text-plum" />
               <h2 className="text-[11px] font-medium uppercase tracking-[0.22em] text-ink">Unidad: Salón &amp; Spa</h2>
             </div>
-            <span className="text-sm font-medium text-emerald-600">
+            <span className="text-sm font-medium text-emerald-600 tabular-nums">
               {formatSoles(summary.kpis.salonSpaIncomeCents)}
             </span>
           </div>
 
-          <div className="space-y-2">
-            {summary.salonSpaByCategory.map((cat) => (
-              <div
-                key={cat.categoryName}
-                className="flex items-center justify-between px-3 py-2 rounded-xl bg-paper border border-line/80 text-xs"
-              >
-                <div>
-                  <span className="font-medium text-ink">{cat.categoryName}</span>
-                  <span className="text-mute ml-2">({cat.servicesCount} srv)</span>
+          <div className="space-y-2.5">
+            {summary.salonSpaByCategory.map((cat) => {
+              const vis = getCategoryVisual(cat.categoryName);
+              const pct =
+                summary.kpis.salonSpaIncomeCents > 0
+                  ? Math.round((cat.collectedCents / summary.kpis.salonSpaIncomeCents) * 100)
+                  : 0;
+              return (
+                <div
+                  key={cat.categoryName}
+                  className="px-3.5 py-2.5 rounded-xl bg-paper border border-line/80 text-xs space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className={`w-2 h-2 rounded-full ${vis.dot}`} />
+                      <span className="font-medium text-ink">{cat.categoryName}</span>
+                      <span className="text-mute">({cat.servicesCount} srv)</span>
+                    </div>
+                    <span className="font-medium text-body-strong tabular-nums">
+                      {formatSoles(cat.collectedCents)}
+                      {pct > 0 && <span className="text-[10px] text-sub ml-1.5">{pct}%</span>}
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-card overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${vis.bar}`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
                 </div>
-                <span className="font-medium text-body-strong">{formatSoles(cat.collectedCents)}</span>
+              );
+            })}
+            <div className="px-3.5 py-2.5 rounded-xl bg-paper border border-line/80 text-xs space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-plum" />
+                  <span className="font-medium text-plum-soft">Ventas Productos (POS)</span>
+                  <span className="text-mute">({summary.kpis.posSalesCount} tickets)</span>
+                </div>
+                <span className="font-medium text-plum-soft tabular-nums">
+                  {formatSoles(summary.kpis.posIncomeCents)}
+                </span>
               </div>
-            ))}
-            <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-paper border border-line/80 text-xs">
-              <div>
-                <span className="font-medium text-plum-soft">Ventas Productos (POS)</span>
-                <span className="text-mute ml-2">({summary.kpis.posSalesCount} tickets)</span>
+              <div className="h-1.5 w-full rounded-full bg-card overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-plum transition-all duration-500"
+                  style={{
+                    width: `${
+                      summary.kpis.salonSpaIncomeCents > 0
+                        ? Math.round((summary.kpis.posIncomeCents / summary.kpis.salonSpaIncomeCents) * 100)
+                        : 0
+                    }%`,
+                  }}
+                />
               </div>
-              <span className="font-medium text-plum-soft">{formatSoles(summary.kpis.posIncomeCents)}</span>
             </div>
           </div>
         </div>
@@ -404,28 +506,42 @@ export function DashboardClient({
                 Unidad Exclusiva: Micropigmentación (Dueña)
               </h2>
             </div>
-            <span className="text-sm font-medium text-plum-soft">
+            <span className="text-sm font-medium text-plum-soft tabular-nums">
               {formatSoles(summary.kpis.micropigmentationIncomeCents)}
             </span>
           </div>
 
           <div className="space-y-2.5">
-            {summary.micropigmentationBySubcategory.map((sub) => (
-              <div
-                key={sub.subcategoryName}
-                className="flex items-center justify-between px-3.5 py-3 rounded-xl bg-paper border border-line text-xs"
-              >
-                <div>
-                  <div className="font-medium text-ink">{sub.subcategoryName}</div>
-                  <div className="text-[11px] text-mute">
-                    {sub.servicesCount} procedimientos · Caja separada (0% comisión)
+            {summary.micropigmentationBySubcategory.map((sub) => {
+              const pct =
+                summary.kpis.micropigmentationIncomeCents > 0
+                  ? Math.round((sub.collectedCents / summary.kpis.micropigmentationIncomeCents) * 100)
+                  : 0;
+              return (
+                <div
+                  key={sub.subcategoryName}
+                  className="px-3.5 py-3 rounded-xl bg-paper border border-line text-xs space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="font-medium text-ink">{sub.subcategoryName}</div>
+                      <div className="text-[11px] text-mute">
+                        {sub.servicesCount} procedimientos · Caja separada (0% comisión)
+                      </div>
+                    </div>
+                    <span className="text-sm font-medium text-plum-soft tabular-nums">
+                      {formatSoles(sub.collectedCents)}
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-card overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-plum transition-all duration-500"
+                      style={{ width: `${pct}%` }}
+                    />
                   </div>
                 </div>
-                <span className="text-sm font-medium text-plum-soft">
-                  {formatSoles(sub.collectedCents)}
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>

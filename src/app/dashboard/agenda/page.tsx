@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Calendar,
   CheckCircle2,
   Clock,
   CreditCard,
+  MessageCircle,
   Plus,
   Printer,
   Trash2,
@@ -13,6 +15,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { ToastBanner } from "@/components/ToastBanner";
 import { computeHalfHourAvailability } from "@/lib/availability";
 import { calculateCardSurchargeCents, formatSoles, solesToCents } from "@/lib/finance-math";
 import { getLimaNow } from "@/lib/lima-time";
@@ -416,18 +419,11 @@ export default function AgendaPage() {
       </div>
 
       {feedback && (
-        <div
-          className={`p-3 rounded-xl border text-xs flex items-center justify-between ${
-            feedback.type === "ok"
-              ? "bg-emerald-50 border-emerald-500/40 text-emerald-700"
-              : "bg-rose-50 border-rose-500/40 text-rose-700"
-          }`}
-        >
-          <span>{feedback.text}</span>
-          <button type="button" onClick={() => setFeedback(null)}>
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+        <ToastBanner
+          type={feedback.type}
+          text={feedback.text}
+          onClose={() => setFeedback(null)}
+        />
       )}
 
       {/* Listado de Citas del Día */}
@@ -500,7 +496,16 @@ export default function AgendaPage() {
                           ? "Adelanto Parcial"
                           : "Sin Pago"}
                     </span>
-                    {appt.ticket_number && (
+                    <Link
+                    href="/dashboard/crm/bandeja"
+                    title="Abrir Bandeja WhatsApp para confirmar cita"
+                    className="px-3 py-1.5 rounded-xl border border-line bg-paper hover:bg-lilac text-plum text-xs font-medium flex items-center gap-1 transition"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>WhatsApp</span>
+                  </Link>
+
+                  {appt.ticket_number && (
                       <span className="px-2 py-0.5 rounded-lg bg-sky-500/15 text-sky-700 font-mono text-[11px]">
                         Ticket {appt.ticket_number}
                       </span>
@@ -546,6 +551,15 @@ export default function AgendaPage() {
                       <span>Cobrar Saldo</span>
                     </button>
                   )}
+
+                  <Link
+                    href="/dashboard/crm/bandeja"
+                    title="Abrir Bandeja WhatsApp para confirmar cita"
+                    className="px-3 py-1.5 rounded-xl border border-line bg-paper hover:bg-lilac text-plum text-xs font-medium flex items-center gap-1 transition"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>WhatsApp</span>
+                  </Link>
 
                   {appt.ticket_number && (
                     <button

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Plus, Trash2, TrendingDown, X } from "lucide-react";
 import { formatSoles, solesToCents } from "@/lib/finance-math";
+import { ToastBanner } from "@/components/ToastBanner";
 import { getLimaNow } from "@/lib/lima-time";
 import type { ExpensePaymentMethod, PeriodType, UserRole } from "@/lib/types";
 
@@ -153,12 +154,11 @@ export default function CajaPage() {
       </div>
 
       {feedback && (
-        <div className="p-3 rounded-xl bg-lilac border border-plum/40 text-xs text-plum flex justify-between">
-          <span>{feedback}</span>
-          <button type="button" onClick={() => setFeedback(null)}>
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+        <ToastBanner
+          type="ok"
+          text={feedback}
+          onClose={() => setFeedback(null)}
+        />
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">

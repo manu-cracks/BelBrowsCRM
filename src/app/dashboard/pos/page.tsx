@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { calculateCardSurchargeCents, formatSoles, solesToCents } from "@/lib/finance-math";
+import { ToastBanner } from "@/components/ToastBanner";
 import { getLimaNow } from "@/lib/lima-time";
 import { ThermalTicketModal, type TicketPayload } from "@/components/ThermalTicketModal";
 import type {
@@ -765,7 +766,25 @@ export default function PosPage() {
                         {useBadge.label}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 text-right font-medium text-ink tabular-nums">{p.stock}</td>
+                    <td className="py-2.5 px-3 text-right font-medium text-ink tabular-nums">
+                      <div className="inline-flex flex-col items-end gap-1 min-w-[56px]">
+                        <span>{p.stock}</span>
+                        <div className="w-14 h-1.5 rounded-full bg-paper overflow-hidden border border-line">
+                          <div
+                            className={`h-full rounded-full ${
+                              p.stock <= p.min_stock
+                                ? "bg-rose-500"
+                                : p.stock <= p.min_stock * 2
+                                  ? "bg-apricot"
+                                  : "bg-emerald-500"
+                            }`}
+                            style={{
+                              width: `${Math.min(100, Math.max(12, Math.round((p.stock / Math.max(1, p.min_stock * 4)) * 100)))}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </td>
                     <td className="py-2.5 px-3 text-right text-sub tabular-nums">{p.min_stock}</td>
                     <td className="py-2.5 px-3 text-center whitespace-nowrap">
                       {p.in_shopping_list === 1 ? (

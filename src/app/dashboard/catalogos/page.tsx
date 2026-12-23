@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { CalendarOff, FolderTree, Plus, Settings, ShieldCheck, Users, X } from "lucide-react";
 import { formatSoles, solesToCents } from "@/lib/finance-math";
+import { getCategoryVisual } from "@/lib/category-theme";
+import { ToastBanner } from "@/components/ToastBanner";
 import type {
   AttendanceSettings,
   BonusSetting,
@@ -289,18 +291,11 @@ export default function CatalogosPage() {
       </div>
 
       {feedback && (
-        <div
-          className={`p-3 rounded-xl border text-xs flex justify-between ${
-            feedback.type === "ok"
-              ? "bg-emerald-50 border-emerald-500/40 text-emerald-700"
-              : "bg-rose-50 border-rose-500/40 text-rose-700"
-          }`}
-        >
-          <span>{feedback.text}</span>
-          <button type="button" onClick={() => setFeedback(null)}>
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+        <ToastBanner
+          type={feedback.type}
+          text={feedback.text}
+          onClose={() => setFeedback(null)}
+        />
       )}
 
       {tab === "servicios" && (
@@ -455,37 +450,36 @@ export default function CatalogosPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {services.map((s) => (
-                  <tr key={s.id} className="hover:bg-paper/70 transition-colors">
-                    <td className="py-3 pr-4 whitespace-nowrap">
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-medium mr-2 ${
-                          s.business_unit === "micropigmentacion"
-                            ? "bg-plum/15 text-plum"
-                            : "bg-line text-body"
-                        }`}
-                      >
-                        {s.business_unit === "micropigmentacion" ? "MICRO" : "SPA"}
-                      </span>
-                      <span className="text-ink">{s.category_name}</span>
-                    </td>
-                    <td className="py-3 px-3 text-sub">{s.subcategory_name || "—"}</td>
-                    <td className="py-3 px-3 font-medium text-ink">{s.name}</td>
-                    <td className="py-3 px-3 text-right text-body tabular-nums whitespace-nowrap">
-                      {s.duration_minutes}m
-                    </td>
-                    <td className="py-3 px-3 text-right text-sub tabular-nums whitespace-nowrap">
-                      {s.business_unit === "micropigmentacion"
-                        ? "0% (Dueña)"
-                        : s.commission_type === "fixed"
-                          ? formatSoles(s.commission_value)
-                          : `${s.commission_value}%`}
-                    </td>
-                    <td className="py-3 pl-3 text-right font-medium text-plum tabular-nums whitespace-nowrap">
-                      {formatSoles(s.price_cents)}
-                    </td>
-                  </tr>
-                ))}
+                {services.map((s) => {
+                  const vis = getCategoryVisual(s.category_name);
+                  return (
+                    <tr key={s.id} className="hover:bg-paper/70 transition-colors">
+                      <td className="py-3 pr-4 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium ${vis.badge}`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${vis.dot}`} />
+                          {s.category_name}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-sub">{s.subcategory_name || "—"}</td>
+                      <td className="py-3 px-3 font-medium text-ink">{s.name}</td>
+                      <td className="py-3 px-3 text-right text-body tabular-nums whitespace-nowrap">
+                        {s.duration_minutes}m
+                      </td>
+                      <td className="py-3 px-3 text-right text-sub tabular-nums whitespace-nowrap">
+                        {s.business_unit === "micropigmentacion"
+                          ? "0% (Dueña)"
+                          : s.commission_type === "fixed"
+                            ? formatSoles(s.commission_value)
+                            : `${s.commission_value}%`}
+                      </td>
+                      <td className="py-3 pl-3 text-right font-medium text-plum tabular-nums whitespace-nowrap">
+                        {formatSoles(s.price_cents)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
