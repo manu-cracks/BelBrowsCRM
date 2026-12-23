@@ -304,9 +304,20 @@ export function AppShell({
   );
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-paper text-ink">
+    <div className="relative min-h-screen flex flex-col lg:flex-row bg-paper text-ink">
+      {/* Fondo arquitectónico spa Bel Brows fijo con velo editorial suave */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/images/dashboard-spa-bg.jpg"
+          alt=""
+          className="h-full w-full object-cover object-center opacity-[0.42]"
+        />
+        <div className="absolute inset-0 bg-gradient-to-br from-[#f8f3f0]/62 via-[#f6f1ee]/48 to-[#f2e8e4]/58" />
+      </div>
+
       {/* Mobile Header */}
-      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-2.5 bg-card/95 backdrop-blur border-b border-line">
+      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-2.5 bg-card/90 backdrop-blur-md border-b border-line">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -344,12 +355,12 @@ export function AppShell({
       )}
 
       {/* Desktop Floating Framed Sidebar */}
-      <aside className="hidden lg:block lg:w-[292px] lg:fixed lg:inset-y-0 p-3">
+      <aside className="hidden lg:block lg:w-[292px] lg:fixed lg:inset-y-0 z-20 p-3">
         {renderSidebarCard()}
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 lg:pl-[292px] min-w-0">
+      <main className="relative z-10 flex-1 lg:pl-[292px] min-w-0">
         <div className="max-w-7xl mx-auto px-4 pt-5 pb-24 sm:px-6 lg:px-10 lg:py-10">{children}</div>
       </main>
 
