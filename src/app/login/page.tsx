@@ -53,25 +53,17 @@ function BotanicalSprig({ className = "" }: { className?: string }) {
   );
 }
 
-function BelBrowsMonogram() {
+function BelBrowsLogo() {
   return (
-    <div className="flex flex-col items-center text-center select-none animate-fade-up">
-      <div className="relative w-16 h-16 flex items-center justify-center mb-2">
-        <svg viewBox="0 0 80 80" fill="none" aria-hidden="true" className="absolute inset-0 w-full h-full text-plum/45">
-          <circle cx="40" cy="40" r="32" stroke="currentColor" strokeWidth="1" />
-          <circle cx="42" cy="39" r="29" stroke="currentColor" strokeWidth="0.7" opacity="0.6" />
-          <path d="M10 46 C26 36, 56 34, 72 42" stroke="currentColor" strokeWidth="0.9" strokeLinecap="round" />
-        </svg>
-        <span className="font-display italic text-[28px] leading-none text-ink tracking-tight relative">
-          Bb
-        </span>
-      </div>
-      <div className="font-display text-[28px] leading-none text-ink tracking-[0.06em]">
-        Bel Brows
-      </div>
-      <div className="mt-1.5 text-[9px] uppercase tracking-[0.34em] text-sub">
-        Centro Estética
-      </div>
+    <div className="flex justify-center select-none animate-fade-up">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/images/belbrows-logo.jpg"
+        alt="Bel Brows Centro Estética"
+        width={640}
+        height={421}
+        className="w-44 sm:w-52 h-auto object-contain mix-blend-multiply"
+      />
     </div>
   );
 }
@@ -198,7 +190,7 @@ export default function LoginPage() {
               {/* Ramita botánica en la curva superior derecha del arco */}
               <BotanicalSprig className="pointer-events-none absolute -top-2 -right-3 w-24 h-28 text-plum/30 rotate-12 animate-leaf-sway" />
 
-              <BelBrowsMonogram />
+              <BelBrowsLogo />
 
               <div className="space-y-1 pt-1">
                 <div className="eyebrow">Acceso</div>
