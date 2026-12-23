@@ -146,14 +146,14 @@ export default function LoginPage() {
           src="/images/login-leaf-tl.png"
           alt=""
           aria-hidden="true"
-          className="pointer-events-none absolute left-0 top-10 xl:top-12 w-24 xl:w-28 h-auto animate-leaf-sway"
+          className="pointer-events-none absolute left-0 top-6 w-24 xl:w-28 h-auto animate-leaf-sway"
         />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/images/login-leaf-tr.png"
           alt=""
           aria-hidden="true"
-          className="pointer-events-none absolute right-0 top-20 w-24 xl:w-28 h-auto animate-leaf-sway"
+          className="pointer-events-none absolute right-0 top-16 w-24 xl:w-28 h-auto animate-leaf-sway"
           style={{ animationDelay: "1.4s" }}
         />
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -161,7 +161,7 @@ export default function LoginPage() {
           src="/images/login-leaf-bl.png"
           alt=""
           aria-hidden="true"
-          className="pointer-events-none absolute left-0 bottom-12 w-20 xl:w-24 h-auto animate-leaf-sway"
+          className="pointer-events-none absolute left-0 bottom-6 w-20 xl:w-24 h-auto animate-leaf-sway"
           style={{ animationDelay: "0.8s" }}
         />
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -180,10 +180,10 @@ export default function LoginPage() {
         </div>
 
         {/* Titular cinético editorial */}
-        <div className="relative z-10 max-w-md xl:max-w-lg space-y-5 my-auto pt-12 pb-8 pl-2">
+        <div className="relative z-10 max-w-md xl:max-w-lg space-y-5 my-auto pt-24 pb-12 pl-2">
           <div className="overflow-hidden">
-            <div className="inline-flex items-center gap-2.5 text-xs xl:text-[13px] font-medium uppercase tracking-[0.34em] text-plum animate-text-reveal">
-              <span className="h-px w-6 bg-plum/50" aria-hidden="true" />
+            <div className="inline-flex items-center gap-3 text-[15px] xl:text-[17px] font-medium uppercase tracking-[0.32em] text-plum animate-text-reveal">
+              <span className="h-[1.5px] w-7 bg-plum/60" aria-hidden="true" />
               <span className="animate-title-shimmer">Bienvenida</span>
             </div>
           </div>
