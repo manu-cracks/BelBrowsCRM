@@ -24,5 +24,11 @@
       "binding": "BELL_PRO_KV",
       "id": "bae5be08dac74bfdb9729031b9355b28"
     }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "bell-pro-media"
+    }
   ]
 }

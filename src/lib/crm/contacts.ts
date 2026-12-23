@@ -1,4 +1,5 @@
 import { CrmError, type CrmContext } from "./context";
+import { deleteContactMediaKeys } from "./media";
 
 export interface CrmTag {
   id: string;
@@ -111,10 +112,11 @@ export async function saveContact(ctx: CrmContext, body: Record<string, unknown>
     ? ctx.db
         .prepare(
           `UPDATE crm_contacts SET phone = ?, name = ?, email = ?, company = ?,
+             created_by = COALESCE(created_by, ?),
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
            WHERE account_id = ? AND id = ?`
         )
-        .bind(phone, ...fields, ctx.accountId, contactId)
+        .bind(phone, ...fields, ctx.userId, ctx.accountId, contactId)
     : ctx.db
         .prepare(
           `INSERT INTO crm_contacts (phone, name, email, company, account_id, id, created_by)
@@ -146,6 +148,7 @@ export async function saveContact(ctx: CrmContext, body: Record<string, unknown>
 
 export async function deleteContact(ctx: CrmContext, id: string) {
   await assertContact(ctx, id);
+  await deleteContactMediaKeys(ctx.db, ctx.media, ctx.accountId, id);
   await ctx.db
     .prepare("DELETE FROM crm_contacts WHERE account_id = ? AND id = ?")
     .bind(ctx.accountId, id)

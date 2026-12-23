@@ -14,7 +14,9 @@ export async function proxy(request: NextRequest) {
     pathname === "/offline" ||
     pathname === "/offline.html" ||
     pathname === "/api/auth/login" ||
-    pathname === "/api/auth/logout"
+    pathname === "/api/auth/logout" ||
+    // Meta no tiene sesión; la ruta valida su propia firma.
+    pathname === "/api/crm/whatsapp/webhook"
   ) {
     return NextResponse.next();
   }

@@ -9,6 +9,7 @@ export type CrmRole = "owner" | "agent";
 
 export interface CrmContext {
   db: D1Database;
+  media?: R2Bucket;
   accountId: string;
   userId: string;
   role: CrmRole;
@@ -24,7 +25,7 @@ export class CrmError extends Error {
  * Sustituye a auth.uid() + RLS. El rol y el estado se leen de D1 (no de la cookie)
  * para que una cuenta desactivada pierda el acceso de inmediato.
  */
-async function requireCrmContext(minRole: CrmRole): Promise<CrmContext> {
+export async function requireCrmContext(minRole: CrmRole): Promise<CrmContext> {
   const env = await getAppEnv();
   let userId: string;
   try {
@@ -40,7 +41,7 @@ async function requireCrmContext(minRole: CrmRole): Promise<CrmContext> {
   if (minRole === "owner" && role !== "owner") {
     throw new CrmError("No tienes permisos para esta acción.", 403);
   }
-  return { db: env.DB, accountId: CRM_ACCOUNT_ID, userId, role };
+  return { db: env.DB, media: env.MEDIA, accountId: CRM_ACCOUNT_ID, userId, role };
 }
 
 export async function withCrm(

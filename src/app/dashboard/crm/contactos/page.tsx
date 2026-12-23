@@ -2,7 +2,8 @@
 
 // Gestión de contactos del CRM. Basado en wacrm (MIT, © 2026 Arnas Donauskas).
 import React, { useCallback, useEffect, useState } from "react";
-import { Plus, Search, Trash2, X } from "lucide-react";
+import Link from "next/link";
+import { MessageCircle, Plus, Search, Trash2, X } from "lucide-react";
 import type { CrmContact, CrmNote, CrmTag } from "@/lib/crm/contacts";
 
 const INPUT = "w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink";
@@ -119,7 +120,7 @@ export default function ContactosPage() {
   };
 
   const remove = () => {
-    if (!form?.id || !window.confirm("¿Eliminar este contacto y sus notas?")) return;
+    if (!form?.id || !window.confirm("¿Eliminar este contacto, sus notas y su conversación?")) return;
     run(async () => {
       await api(`/api/crm/contacts/${form.id}`, "DELETE");
       setForm(null);
@@ -203,24 +204,34 @@ export default function ContactosPage() {
         </div>
 
         {contacts.map((c) => (
-          <button
+          <div
             key={c.id}
-            type="button"
-            onClick={() => open(c)}
-            className="w-full text-left p-3.5 rounded-xl bg-paper border border-line hover:border-line-strong flex flex-wrap items-center justify-between gap-2 text-xs cursor-pointer"
+            className="w-full p-2.5 rounded-xl bg-paper border border-line hover:border-line-strong flex flex-wrap items-center justify-between gap-2 text-xs"
           >
-            <span>
-              <span className="font-medium text-ink">{c.name || "Sin nombre"}</span>
-              <span className="text-sub ml-2 tabular-nums">+{c.phone}</span>
-            </span>
-            <span className="flex flex-wrap gap-1">
-              {c.tags.map((t) => (
-                <span key={t.id} className="px-2 py-0.5 rounded bg-lilac text-plum">
-                  {t.name}
-                </span>
-              ))}
-            </span>
-          </button>
+            <button
+              type="button"
+              onClick={() => open(c)}
+              className="flex-1 min-w-0 text-left px-1 py-1 flex flex-wrap items-center justify-between gap-2 cursor-pointer"
+            >
+              <span>
+                <span className="font-medium text-ink">{c.name || "Sin nombre"}</span>
+                <span className="text-sub ml-2 tabular-nums">+{c.phone}</span>
+              </span>
+              <span className="flex flex-wrap gap-1">
+                {c.tags.map((t) => (
+                  <span key={t.id} className="px-2 py-0.5 rounded bg-lilac text-plum">
+                    {t.name}
+                  </span>
+                ))}
+              </span>
+            </button>
+            <Link
+              href={`/dashboard/crm/bandeja?contact=${c.id}`}
+              className="px-2.5 py-1.5 rounded-lg border border-line hover:bg-lilac text-plum flex items-center gap-1 shrink-0"
+            >
+              <MessageCircle className="w-3.5 h-3.5" /> Abrir chat
+            </Link>
+          </div>
         ))}
         {contacts.length === 0 && <div className="text-xs text-mute">No hay contactos.</div>}
 
@@ -312,10 +323,20 @@ export default function ContactosPage() {
                   </label>
                 ))}
               </div>
-              <div className="flex justify-between">
-                <button type="submit" className={BUTTON} disabled={busy}>
-                  Guardar
-                </button>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <button type="submit" className={BUTTON} disabled={busy}>
+                    Guardar
+                  </button>
+                  {form.id && (
+                    <Link
+                      href={`/dashboard/crm/bandeja?contact=${form.id}`}
+                      className="px-3 py-2 rounded-xl border border-line hover:bg-lilac text-plum text-xs flex items-center gap-1.5"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" /> Ver chat
+                    </Link>
+                  )}
+                </div>
                 {form.id && canManage && (
                   <button type="button" aria-label="Eliminar contacto" className="text-rose-600 p-2" onClick={remove}>
                     <Trash2 className="w-4 h-4" />

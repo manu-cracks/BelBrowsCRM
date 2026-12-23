@@ -20,6 +20,9 @@ export default defineConfig({
 			BELL_PRO_KV: bindings.kv({
 				id: "bae5be08dac74bfdb9729031b9355b28",
 			}),
+			MEDIA: bindings.r2({
+				name: "bell-pro-media",
+			}),
 			ASSETS: bindings.assets(),
 		},
 	},
