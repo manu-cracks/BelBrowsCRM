@@ -32,17 +32,22 @@ const NAV_ITEMS = [
   { href: "/dashboard/asistencia", label: "Asistencia QR", icon: QrCode },
 ];
 
-function Wordmark({ size = "md" }: { size?: "sm" | "md" }) {
+function Wordmark({ size = "md", centered = false }: { size?: "sm" | "md"; centered?: boolean }) {
   return (
-    <Link href="/dashboard" className="block select-none focus-visible:outline-none">
+    <Link
+      href="/dashboard"
+      className={`select-none focus-visible:outline-none ${
+        centered ? "flex justify-center w-full" : "block"
+      }`}
+    >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src="/images/belbrows-logo.jpg"
+        src="/images/belbrows-logo-plum.png"
         alt="Bel Brows Centro Estética"
-        width={640}
-        height={421}
-        className={`object-contain mix-blend-multiply transition-opacity duration-200 hover:opacity-90 ${
-          size === "sm" ? "h-10 w-auto" : "w-36 h-auto"
+        width={227}
+        height={149}
+        className={`object-contain transition-opacity duration-200 hover:opacity-90 ${
+          size === "sm" ? "h-10 w-auto" : "w-40 h-auto"
         }`}
       />
     </Link>
@@ -236,8 +241,8 @@ export function AppShell({
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:w-68 lg:flex-col lg:fixed lg:inset-y-0 bg-card border-r border-line px-5 py-7 justify-between overflow-y-auto">
         <div className="space-y-8">
-          <div className="px-1">
-            <Wordmark />
+          <div className="flex justify-center px-1">
+            <Wordmark centered />
           </div>
 
           <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-paper border border-line">
