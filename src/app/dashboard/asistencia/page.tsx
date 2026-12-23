@@ -444,7 +444,14 @@ export default function AsistenciaPage() {
               </button>
             </div>
             <div id="thermal-ticket-print-area" className="bg-[#ffffff] text-[#1c1c1c] rounded-2xl p-4 space-y-2">
-              <div className="font-medium text-sm">BELBROWS PRO</div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/belbrows-logo.jpg"
+                alt="Bel Brows Centro Estética"
+                width={640}
+                height={421}
+                className="w-28 h-auto mx-auto object-contain grayscale contrast-125"
+              />
               {badgeUrl && <img src={badgeUrl} alt="QR" className="mx-auto w-44 h-44" />}
               <div className="font-medium text-sm">{badgeSpec.full_name}</div>
               <div className="text-xs text-faint">{badgeSpec.specialty}</div>

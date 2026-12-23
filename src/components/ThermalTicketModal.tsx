@@ -76,7 +76,14 @@ export function ThermalTicketModal({
           className="bg-[#ffffff] text-[#1c1c1c] rounded-xl p-4 font-mono text-xs space-y-2.5"
         >
           <div className="text-center border-b border-dashed border-sub pb-2">
-            <div className="font-medium text-sm uppercase">BelBrows Pro</div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/belbrows-logo.jpg"
+              alt="Bel Brows Centro Estética"
+              width={640}
+              height={421}
+              className="w-32 h-auto mx-auto mb-1.5 object-contain grayscale contrast-125"
+            />
             <div className="text-[10px]">Salón, Spa &amp; Micropigmentación</div>
             <div className="text-[11px] font-medium mt-1">{ticket.title}</div>
             <div className="text-sm font-medium tracking-wider">N° {ticket.ticketNumber}</div>

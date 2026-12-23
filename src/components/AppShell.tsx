@@ -34,22 +34,18 @@ const NAV_ITEMS = [
 
 function Wordmark({ size = "md" }: { size?: "sm" | "md" }) {
   return (
-    <div className="leading-none select-none">
-      <div
-        className={`font-display text-ink tracking-[0.18em] whitespace-nowrap ${
-          size === "sm" ? "text-[15px]" : "text-[1.35rem]"
+    <Link href="/dashboard" className="block select-none focus-visible:outline-none">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/images/belbrows-logo.jpg"
+        alt="Bel Brows Centro Estética"
+        width={640}
+        height={421}
+        className={`object-contain mix-blend-multiply transition-opacity duration-200 hover:opacity-90 ${
+          size === "sm" ? "h-10 w-auto" : "w-36 h-auto"
         }`}
-      >
-        BELBROWS PRO
-      </div>
-      <div
-        className={`mt-1.5 text-sub uppercase tracking-[0.42em] ${
-          size === "sm" ? "text-[8px]" : "text-[9px]"
-        }`}
-      >
-        Salón · Spa · Micro
-      </div>
-    </div>
+      />
+    </Link>
   );
 }
 
