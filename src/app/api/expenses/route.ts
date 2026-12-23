@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { getAppEnv } from "@/lib/cloudflare";
-import { getLimaNow, resolvePeriodRange } from "@/lib/lima-time";
+import { recordAuditLog } from "@/lib/audit";
+import { AppError, handleApiError } from "@/lib/http-error";
+import { getLimaNow, isValidIsoDate, resolvePeriodRange } from "@/lib/lima-time";
 import type { ExpensePaymentMethod, PeriodType } from "@/lib/types";
 
 const ALLOWED_EXPENSE_METHODS = new Set<ExpensePaymentMethod>(["efectivo", "yape"]);
@@ -9,7 +11,7 @@ const ALLOWED_EXPENSE_METHODS = new Set<ExpensePaymentMethod>(["efectivo", "yape
 export async function GET(request: Request) {
   try {
     const env = await getAppEnv();
-    await requireSession(["admin", "recepcionista"], env.SESSION_SECRET);
+    await requireSession(["admin", "recepcionista"], env.SESSION_SECRET, env.DB);
 
     const url = new URL(request.url);
     const period = (url.searchParams.get("period") as PeriodType) || "diario";
@@ -22,47 +24,48 @@ export async function GET(request: Request) {
        FROM expenses e
        LEFT JOIN users u ON u.id = e.registered_by
        WHERE e.expense_date BETWEEN ? AND ?
-       ORDER BY e.expense_date DESC, e.created_at DESC`
+       ORDER BY e.expense_date DESC, e.created_at DESC
+       LIMIT 500`
     )
       .bind(range.startDate, range.endDate)
       .all();
 
     return NextResponse.json({ range, expenses: res.results ?? [] });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || "Error consultando egresos" },
-      { status: err?.message?.startsWith("NO_AUTORIZADO") ? 401 : 500 }
-    );
+  } catch (err) {
+    return handleApiError(err, "expenses.get", request, "Error consultando egresos.");
   }
 }
 
 export async function POST(request: Request) {
   try {
     const env = await getAppEnv();
-    const user = await requireSession(["admin", "recepcionista"], env.SESSION_SECRET);
-    const body = (await request.json()) as any;
-    const action = body.action || "create";
+    const user = await requireSession(["admin", "recepcionista"], env.SESSION_SECRET, env.DB);
+    const body = (await request.json().catch(() => null)) as Record<string, any> | null;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new AppError("Cuerpo de solicitud inválido.", 400);
+    }
+    const action = String(body.action || "create");
     const lima = getLimaNow();
 
     if (action === "create") {
       const amountCents = Math.round(Number(body.amountCents || 0));
-      const description = String(body.description || "").trim();
-      const category = String(body.category || "Otros").trim();
+      const description = String(body.description || "").trim().slice(0, 300);
+      const category = String(body.category || "Otros").trim().slice(0, 80);
       const rawMethod = String(body.paymentMethod ?? "efectivo").trim().toLowerCase();
       if (!ALLOWED_EXPENSE_METHODS.has(rawMethod as ExpensePaymentMethod)) {
-        return NextResponse.json(
-          { error: "Método de pago no válido para egresos. Solo se permite Efectivo o Yape." },
-          { status: 400 }
+        throw new AppError(
+          "Método de pago no válido para egresos. Solo se permite Efectivo o Yape.",
+          400
         );
       }
       const paymentMethod = rawMethod as ExpensePaymentMethod;
-      const expenseDate = body.expenseDate || lima.dateStr;
+      const rawDate = body.expenseDate ? String(body.expenseDate) : lima.dateStr;
+      if (!isValidIsoDate(rawDate)) {
+        throw new AppError("Fecha de egreso inválida (usa formato YYYY-MM-DD).", 400);
+      }
 
-      if (!description || amountCents <= 0) {
-        return NextResponse.json(
-          { error: "Descripción y monto mayor a cero son obligatorios." },
-          { status: 400 }
-        );
+      if (!description || !Number.isFinite(amountCents) || amountCents <= 0) {
+        throw new AppError("Descripción y monto mayor a cero son obligatorios.", 400);
       }
 
       const id = `exp-${crypto.randomUUID()}`;
@@ -72,51 +75,54 @@ export async function POST(request: Request) {
           status, registered_by, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, 'ACTIVO', ?, ?)`
       )
-        .bind(id, expenseDate, category, description, amountCents, paymentMethod, user.id, lima.isoLima)
+        .bind(id, rawDate, category, description, amountCents, paymentMethod, user.id, lima.isoLima)
         .run();
+
+      await recordAuditLog(env.DB, {
+        userId: user.id,
+        action: "expenses.create",
+        entityType: "expenses",
+        entityId: id,
+        details: { amountCents, paymentMethod, category },
+        request,
+      });
 
       const created = await env.DB.prepare("SELECT * FROM expenses WHERE id = ?").bind(id).first();
       return NextResponse.json({ success: true, expense: created });
     }
 
     if (action === "request_void") {
-      const reason = String(body.reason || "").trim();
+      const reason = String(body.reason || "").trim().slice(0, 300);
       if (!reason) {
-        return NextResponse.json(
-          { error: "El motivo de anulación es obligatorio." },
-          { status: 400 }
-        );
+        throw new AppError("El motivo de anulación es obligatorio.", 400);
       }
       await env.DB.prepare(
         `UPDATE expenses
          SET deletion_requested = 1, deletion_request_reason = ?, deletion_requested_by = ?
          WHERE id = ? AND status = 'ACTIVO'`
       )
-        .bind(reason, user.id, body.expenseId)
+        .bind(reason, user.id, String(body.expenseId || ""))
         .run();
       return NextResponse.json({ success: true });
     }
 
     if (action === "reject_void") {
       if (user.role !== "admin") {
-        return NextResponse.json({ error: "Solo admin puede rechazar solicitudes." }, { status: 403 });
+        throw new AppError("Solo admin puede rechazar solicitudes.", 403);
       }
       await env.DB.prepare(
         "UPDATE expenses SET deletion_requested = 0, deletion_request_reason = NULL, deletion_requested_by = NULL WHERE id = ?"
       )
-        .bind(body.expenseId)
+        .bind(String(body.expenseId || ""))
         .run();
       return NextResponse.json({ success: true });
     }
 
     if (action === "void") {
       if (user.role !== "admin") {
-        return NextResponse.json(
-          { error: "Solo la Administradora puede anular egresos definitivamente." },
-          { status: 403 }
-        );
+        throw new AppError("Solo la Administradora puede anular egresos definitivamente.", 403);
       }
-      const reason = String(body.reason || "Anulado por administración").trim();
+      const reason = String(body.reason || "Anulado por administración").trim().slice(0, 300);
       await env.DB.prepare(
         `UPDATE expenses
          SET status = 'ANULADO',
@@ -126,16 +132,21 @@ export async function POST(request: Request) {
              voided_at = ?
          WHERE id = ?`
       )
-        .bind(reason, user.id, lima.isoLima, body.expenseId)
+        .bind(reason, user.id, lima.isoLima, String(body.expenseId || ""))
         .run();
+      await recordAuditLog(env.DB, {
+        userId: user.id,
+        action: "expenses.void",
+        entityType: "expenses",
+        entityId: String(body.expenseId || ""),
+        details: { reason },
+        request,
+      });
       return NextResponse.json({ success: true });
     }
 
-    return NextResponse.json({ error: "Acción no soportada." }, { status: 400 });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || "Error procesando egreso" },
-      { status: 400 }
-    );
+    throw new AppError("Acción no soportada.", 400);
+  } catch (err) {
+    return handleApiError(err, "expenses.post", request, "Error procesando egreso.");
   }
 }

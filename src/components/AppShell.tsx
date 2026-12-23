@@ -92,6 +92,15 @@ export function AppShell({
     return () => clearInterval(t);
   }, []);
 
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen]);
+
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login");
@@ -178,6 +187,9 @@ export function AppShell({
       {/* Mobile Drawer */}
       {drawerOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menú de navegación"
           className="lg:hidden fixed inset-0 z-50 bg-ink/40 backdrop-blur-sm flex"
           onClick={() => setDrawerOpen(false)}
         >
@@ -191,7 +203,7 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(false)}
-                  className="p-1.5 rounded-full border border-line text-sub"
+                  className="min-h-11 min-w-11 flex items-center justify-center rounded-full border border-line text-sub"
                   aria-label="Cerrar menú"
                 >
                   <X strokeWidth={1.5} className="w-4 h-4" />

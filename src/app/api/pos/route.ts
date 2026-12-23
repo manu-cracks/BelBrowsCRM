@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { getAppEnv } from "@/lib/cloudflare";
+import { recordAuditLog } from "@/lib/audit";
+import { AppError, handleApiError } from "@/lib/http-error";
+import { withIdempotency } from "@/lib/idempotency";
 import {
   op_procesar_venta_pos,
   op_registrar_consumo_interno,
@@ -10,23 +13,25 @@ import { getLimaNow } from "@/lib/lima-time";
 export async function GET(request: Request) {
   try {
     const env = await getAppEnv();
-    await requireSession(["admin", "recepcionista"], env.SESSION_SECRET);
+    await requireSession(["admin", "recepcionista"], env.SESSION_SECRET, env.DB);
 
     const url = new URL(request.url);
-    const date = url.searchParams.get("date") || getLimaNow().dateStr;
+    const rawDate = url.searchParams.get("date");
+    const date = rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : getLimaNow().dateStr;
 
     const [productsRes, salesRes, itemsRes, movementsRes] = await env.DB.batch([
       env.DB.prepare(
-        "SELECT * FROM products WHERE is_active = 1 ORDER BY in_shopping_list DESC, name ASC"
+        "SELECT * FROM products WHERE is_active = 1 ORDER BY in_shopping_list DESC, name ASC LIMIT 500"
       ),
       env.DB.prepare(
-        "SELECT * FROM pos_sales WHERE sale_date = ? ORDER BY created_at DESC"
+        "SELECT * FROM pos_sales WHERE sale_date = ? ORDER BY created_at DESC LIMIT 300"
       ).bind(date),
       env.DB.prepare(
         `SELECT psi.*
          FROM pos_sale_items psi
          JOIN pos_sales ps ON ps.id = psi.sale_id
-         WHERE ps.sale_date = ?`
+         WHERE ps.sale_date = ?
+         LIMIT 2000`
       ).bind(date),
       env.DB.prepare(
         `SELECT m.*, p.name AS product_name, sp.full_name AS specialist_name
@@ -38,16 +43,17 @@ export async function GET(request: Request) {
       ),
     ]);
 
-    const itemsBySale = new Map<string, any[]>();
-    for (const item of (itemsRes.results ?? []) as any[]) {
-      const arr = itemsBySale.get(item.sale_id) ?? [];
+    const itemsBySale = new Map<string, Record<string, unknown>[]>();
+    for (const item of (itemsRes.results ?? []) as Record<string, unknown>[]) {
+      const saleId = String(item.sale_id);
+      const arr = itemsBySale.get(saleId) ?? [];
       arr.push(item);
-      itemsBySale.set(item.sale_id, arr);
+      itemsBySale.set(saleId, arr);
     }
 
-    const sales = ((salesRes.results ?? []) as any[]).map((s) => ({
+    const sales = ((salesRes.results ?? []) as Record<string, unknown>[]).map((s) => ({
       ...s,
-      items: itemsBySale.get(s.id) ?? [],
+      items: itemsBySale.get(String(s.id)) ?? [],
     }));
 
     return NextResponse.json({
@@ -56,48 +62,72 @@ export async function GET(request: Request) {
       sales,
       movements: movementsRes.results ?? [],
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || "Error consultando POS/Inventario" },
-      { status: err?.message?.startsWith("NO_AUTORIZADO") ? 401 : 500 }
-    );
+  } catch (err) {
+    return handleApiError(err, "pos.get", request, "Error consultando POS/Inventario.");
   }
 }
 
 export async function POST(request: Request) {
   try {
     const env = await getAppEnv();
-    const user = await requireSession(["admin", "recepcionista"], env.SESSION_SECRET);
-    const body = (await request.json()) as any;
-    const action = body.action as string;
+    const user = await requireSession(["admin", "recepcionista"], env.SESSION_SECRET, env.DB);
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new AppError("Cuerpo de solicitud inválido.", 400);
+    }
+    const action = String(body.action || "");
 
     if (action === "sale") {
-      const sale = await op_procesar_venta_pos(env, user, body);
-      return NextResponse.json({ success: true, sale });
+      return withIdempotency(env.DB, `pos_sale:${user.id}`, request, async () => {
+        const sale = await op_procesar_venta_pos(env, user, body as Parameters<typeof op_procesar_venta_pos>[2]);
+        await recordAuditLog(env.DB, {
+          userId: user.id,
+          action: "pos.sale",
+          entityType: "pos_sales",
+          entityId: (sale as { id?: string } | null)?.id,
+          request,
+        });
+        return { body: { success: true, sale } };
+      });
     }
 
     if (action === "internal_consumption") {
-      const prod = await op_registrar_consumo_interno(env, user, body);
-      return NextResponse.json({ success: true, product: prod });
+      return withIdempotency(env.DB, `pos_consumption:${user.id}`, request, async () => {
+        const prod = await op_registrar_consumo_interno(
+          env,
+          user,
+          body as Parameters<typeof op_registrar_consumo_interno>[2]
+        );
+        return { body: { success: true, product: prod } };
+      });
     }
 
     if (action === "stock_ingress" || action === "stock_adjust") {
+      if (user.role !== "admin") {
+        throw new AppError("Solo la Administradora puede ingresar o ajustar stock.", 403);
+      }
       const qty = Math.round(Number(body.quantity || 0));
-      if (qty === 0) {
-        return NextResponse.json({ error: "Cantidad inválida." }, { status: 400 });
+      if (!Number.isFinite(qty) || qty === 0 || Math.abs(qty) > 100000) {
+        throw new AppError("Cantidad inválida.", 400);
       }
       const lima = getLimaNow();
       const prod = await env.DB.prepare("SELECT * FROM products WHERE id = ?")
-        .bind(body.productId)
-        .first<any>();
-      if (!prod) return NextResponse.json({ error: "Producto no encontrado." }, { status: 404 });
+        .bind(String(body.productId || ""))
+        .first<{ id: string; stock: number }>();
+      if (!prod) throw new AppError("Producto no encontrado.", 404);
 
       if (action === "stock_ingress" && qty < 0) {
-        return NextResponse.json({ error: "El ingreso debe ser positivo." }, { status: 400 });
+        throw new AppError("El ingreso debe ser positivo.", 400);
       }
       if (prod.stock + qty < 0) {
-        return NextResponse.json({ error: "El stock resultante no puede ser negativo." }, { status: 400 });
+        throw new AppError("El stock resultante no puede ser negativo.", 400);
       }
+
+      const notes = String(
+        body.notes || (action === "stock_ingress" ? "Ingreso de mercadería" : "Ajuste manual")
+      )
+        .trim()
+        .slice(0, 300);
 
       await env.DB.batch([
         env.DB.prepare("UPDATE products SET stock = stock + ? WHERE id = ?").bind(qty, prod.id),
@@ -111,11 +141,19 @@ export async function POST(request: Request) {
           action === "stock_ingress" ? "INGRESO" : "AJUSTE",
           Math.abs(qty),
           "Almacén",
-          String(body.notes || (action === "stock_ingress" ? "Ingreso de mercadería" : "Ajuste manual")),
+          notes,
           user.id,
           lima.isoLima
         ),
       ]);
+      await recordAuditLog(env.DB, {
+        userId: user.id,
+        action: `pos.${action}`,
+        entityType: "products",
+        entityId: prod.id,
+        details: { qty, notes },
+        request,
+      });
       const updated = await env.DB.prepare("SELECT * FROM products WHERE id = ?")
         .bind(prod.id)
         .first();
@@ -123,21 +161,27 @@ export async function POST(request: Request) {
     }
 
     if (action === "upsert_product") {
-      const id = body.id || `prd-${crypto.randomUUID()}`;
-      const name = String(body.name || "").trim();
-      const barcode = body.barcode ? String(body.barcode).trim() : null;
-      const category = String(body.category || "General").trim();
-      const useType = body.useType || "venta";
-      const unitMeasure = String(body.unitMeasure || "unidad").trim();
+      if (user.role !== "admin") {
+        throw new AppError("Solo la Administradora puede crear o editar productos.", 403);
+      }
+      const id = body.id ? String(body.id) : `prd-${crypto.randomUUID()}`;
+      const name = String(body.name || "").trim().slice(0, 140);
+      const barcode = body.barcode ? String(body.barcode).trim().slice(0, 64) : null;
+      const category = String(body.category || "General").trim().slice(0, 80);
+      const useType = String(body.useType || "venta");
+      if (!["venta", "consumo_interno", "mixto"].includes(useType)) {
+        throw new AppError("Tipo de uso inválido.", 400);
+      }
+      const unitMeasure = String(body.unitMeasure || "unidad").trim().slice(0, 40);
       const priceCents = Math.max(0, Math.round(Number(body.priceCents || 0)));
       const commissionCents = Math.max(0, Math.round(Number(body.commissionCents || 0)));
       const minStock = Math.max(0, Math.round(Number(body.minStock ?? 2)));
       const initialStock = Math.max(0, Math.round(Number(body.stock ?? 0)));
 
-      if (!name) return NextResponse.json({ error: "Nombre obligatorio." }, { status: 400 });
+      if (!name) throw new AppError("Nombre obligatorio.", 400);
 
       if (body.id) {
-        await env.DB.prepare(
+        const res = await env.DB.prepare(
           `UPDATE products
            SET name = ?, barcode = ?, category = ?, use_type = ?, unit_measure = ?,
                price_cents = ?, commission_cents = ?, min_stock = ?, updated_at = datetime('now')
@@ -145,6 +189,9 @@ export async function POST(request: Request) {
         )
           .bind(name, barcode, category, useType, unitMeasure, priceCents, commissionCents, minStock, id)
           .run();
+        if ((res.meta?.changes ?? 0) === 0) {
+          throw new AppError("Producto no encontrado.", 404);
+        }
       } else {
         await env.DB.prepare(
           `INSERT INTO products (
@@ -155,15 +202,20 @@ export async function POST(request: Request) {
           .bind(id, name, barcode, category, useType, unitMeasure, priceCents, commissionCents, initialStock, minStock)
           .run();
       }
+      await recordAuditLog(env.DB, {
+        userId: user.id,
+        action: body.id ? "pos.update_product" : "pos.create_product",
+        entityType: "products",
+        entityId: id,
+        details: { name, priceCents, commissionCents },
+        request,
+      });
       const saved = await env.DB.prepare("SELECT * FROM products WHERE id = ?").bind(id).first();
       return NextResponse.json({ success: true, product: saved });
     }
 
-    return NextResponse.json({ error: "Acción no soportada." }, { status: 400 });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || "Error procesando operación POS" },
-      { status: 400 }
-    );
+    throw new AppError("Acción no soportada.", 400);
+  } catch (err) {
+    return handleApiError(err, "pos.post", request, "Error procesando operación POS.");
   }
 }

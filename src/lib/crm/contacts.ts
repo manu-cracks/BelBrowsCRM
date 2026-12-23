@@ -48,7 +48,7 @@ function rethrowDuplicate(err: unknown, message: string): never {
 
 async function assertContact(ctx: CrmContext, contactId: string) {
   const row = await ctx.db
-    .prepare("SELECT id FROM crm_contacts WHERE account_id = ? AND id = ?")
+    .prepare("SELECT id FROM crm_contacts WHERE account_id = ? AND id = ? AND deleted_at IS NULL")
     .bind(ctx.accountId, contactId)
     .first();
   if (!row) throw new CrmError("Contacto no encontrado.", 404);
@@ -58,7 +58,7 @@ export async function listContacts(
   ctx: CrmContext,
   opts: { search: string; tagId: string; page: number }
 ) {
-  const where = ["c.account_id = ?"];
+  const where = ["c.account_id = ?", "c.deleted_at IS NULL"];
   const params: unknown[] = [ctx.accountId];
   const search = opts.search.trim().slice(0, 40);
   if (search) {
@@ -148,9 +148,11 @@ export async function saveContact(ctx: CrmContext, body: Record<string, unknown>
 
 export async function deleteContact(ctx: CrmContext, id: string) {
   await assertContact(ctx, id);
-  await deleteContactMediaKeys(ctx.db, ctx.media, ctx.accountId, id);
+  // Borrado lógico: conserva conversaciones, mensajes y métricas de campañas sin disparar ON DELETE CASCADE
   await ctx.db
-    .prepare("DELETE FROM crm_contacts WHERE account_id = ? AND id = ?")
+    .prepare(
+      "UPDATE crm_contacts SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE account_id = ? AND id = ?"
+    )
     .bind(ctx.accountId, id)
     .run();
   return { success: true };

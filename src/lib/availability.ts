@@ -147,6 +147,16 @@ export function computeHalfHourAvailability(params: {
       };
     }
 
+    if (servicesToPlan.length > 0 && overallEndMin > shift.exitMinutes) {
+      return {
+        time: slotTime,
+        status: "lleno",
+        isSelectable: false,
+        overallEndTime,
+        reason: `Excede el horario de cierre (${shift.exitTime})`,
+      };
+    }
+
     if (servicesToPlan.length === 0) {
       return {
         time: slotTime,

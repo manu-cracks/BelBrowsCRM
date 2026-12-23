@@ -3,24 +3,50 @@ const BASE = "https://graph.facebook.com/v22.0";
 
 export class MetaError extends Error {}
 
+const MAX_RETRIES = 2;
+
 async function call<T>(path: string, token: string, body?: unknown, method?: string): Promise<T> {
-  const res = await fetch(`${BASE}/${path}`, {
-    method: method ?? (body ? "POST" : "GET"),
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(body ? { "Content-Type": "application/json" } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(15000),
-  });
-  const data = (await res.json().catch(() => ({}))) as T & {
-    error?: { message?: string; code?: number };
-  };
-  if (!res.ok) {
-    const code = data.error?.code ? ` (código ${data.error.code})` : "";
-    throw new MetaError(`Meta: ${data.error?.message ?? `HTTP ${res.status}`}${code}`);
+  const httpMethod = method ?? (body ? "POST" : "GET");
+  const canRetry = httpMethod === "GET";
+
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    let res: Response;
+    try {
+      res = await fetch(`${BASE}/${path}`, {
+        method: httpMethod,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(body ? { "Content-Type": "application/json" } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch (err) {
+      if (canRetry && attempt < MAX_RETRIES) {
+        await new Promise((r) => setTimeout(r, 300 * 2 ** attempt));
+        continue;
+      }
+      throw new MetaError(
+        `Meta: error de red o timeout (${err instanceof Error ? err.message : "desconocido"})`
+      );
+    }
+
+    if ((res.status === 429 || res.status >= 500) && attempt < MAX_RETRIES && canRetry) {
+      await new Promise((r) => setTimeout(r, 400 * 2 ** attempt));
+      continue;
+    }
+
+    const data = (await res.json().catch(() => ({}))) as T & {
+      error?: { message?: string; code?: number };
+    };
+    if (!res.ok) {
+      const code = data.error?.code ? ` (código ${data.error.code})` : "";
+      throw new MetaError(`Meta: ${data.error?.message ?? `HTTP ${res.status}`}${code}`);
+    }
+    return data;
   }
-  return data;
+
+  throw new MetaError("Meta: reintentos agotados.");
 }
 
 export const getPhoneNumber = (phoneNumberId: string, token: string) =>

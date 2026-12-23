@@ -1,8 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import jsQR from "jsqr";
-import QRCode from "qrcode";
 import { Camera, Clock, Printer, QrCode, ShieldAlert, X } from "lucide-react";
 import { formatMinutesLabel, getLimaNow } from "@/lib/lima-time";
 import type { BreakReason, PeriodType, SpecialistRecord } from "@/lib/types";
@@ -57,9 +55,16 @@ export default function AsistenciaPage() {
   }, [loadData]);
 
   useEffect(() => {
-    if (badgeSpec) {
-      QRCode.toDataURL(badgeSpec.qr_code, { width: 240, margin: 1 }).then(setBadgeUrl);
-    }
+    if (!badgeSpec) return;
+    let active = true;
+    import("qrcode").then(({ default: QRCode }) => {
+      QRCode.toDataURL(badgeSpec.qr_code, { width: 240, margin: 1 }).then((url) => {
+        if (active) setBadgeUrl(url);
+      });
+    });
+    return () => {
+      active = false;
+    };
   }, [badgeSpec]);
 
   const submitQrAction = useCallback(
@@ -105,9 +110,12 @@ export default function AsistenciaPage() {
 
     const start = async () => {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment" },
-        });
+        const [{ default: jsQR }, stream] = await Promise.all([
+          import("jsqr"),
+          navigator.mediaDevices.getUserMedia({
+            video: { facingMode: "environment" },
+          }),
+        ]);
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
           return;

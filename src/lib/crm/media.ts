@@ -333,21 +333,28 @@ async function deleteUnreferencedR2Keys(
 ) {
   if (!bucket || keys.length === 0) return;
   const unique = [...new Set(keys)];
-  const toDelete: string[] = [];
-  for (const key of unique) {
-    const stillUsed = await db
+  const stillReferenced = new Set<string>();
+
+  // Consultar por lotes con IN (...) en lugar de N+1 queries individuales
+  for (let i = 0; i < unique.length; i += 50) {
+    const chunk = unique.slice(i, i + 50);
+    const placeholders = chunk.map(() => "?").join(",");
+    const res = await db
       .prepare(
-        `SELECT 1 FROM crm_messages
-         WHERE account_id = ? AND media_key = ? AND media_deleted_at IS NULL
-         UNION ALL
-         SELECT 1 FROM crm_campaigns
-         WHERE account_id = ? AND header_media_key = ? AND status = 'running'
-         LIMIT 1`
+        `SELECT media_key AS k FROM crm_messages
+          WHERE account_id = ? AND media_key IN (${placeholders}) AND media_deleted_at IS NULL
+         UNION
+         SELECT header_media_key AS k FROM crm_campaigns
+          WHERE account_id = ? AND header_media_key IN (${placeholders}) AND status = 'running'`
       )
-      .bind(accountId, key, accountId, key)
-      .first();
-    if (!stillUsed) toDelete.push(key);
+      .bind(accountId, ...chunk, accountId, ...chunk)
+      .all<{ k: string }>();
+    for (const row of res.results) {
+      if (row.k) stillReferenced.add(row.k);
+    }
   }
+
+  const toDelete = unique.filter((k) => !stillReferenced.has(k));
   await deleteR2Keys(bucket, toDelete);
 }
 

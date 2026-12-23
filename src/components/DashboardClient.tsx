@@ -33,18 +33,29 @@ export function DashboardClient({
   const [period, setPeriod] = useState<PeriodType>("diario");
   const [exactDate, setExactDate] = useState<string>(initialSummary.dateRange.startDate);
   const [loading, setLoading] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
 
   const fetchSummary = useCallback(
     async (nextPeriod: PeriodType = period, nextDate: string = exactDate) => {
       setLoading(true);
+      setFetchError(null);
       try {
         const qs = new URLSearchParams({ period: nextPeriod, date: nextDate });
         const res = await fetch(`/api/dashboard?${qs.toString()}`, { cache: "no-store" });
-        if (res.ok) {
-          const data = (await res.json()) as DashboardSummary;
-          setSummary(data);
+        if (res.status === 401 && typeof window !== "undefined") {
+          window.location.href = "/login";
+          return;
         }
+        if (!res.ok) {
+          setFetchError("No se pudo actualizar el resumen. Verifica tu conexión.");
+          return;
+        }
+        const data = (await res.json()) as DashboardSummary;
+        setSummary(data);
+      } catch {
+        setFetchError("Sin conexión con el servidor. Los datos mostrados pueden estar desactualizados.");
       } finally {
         setLoading(false);
       }
@@ -54,6 +65,7 @@ export function DashboardClient({
 
   useEffect(() => {
     const id = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
       fetchSummary();
     }, 30000);
     return () => clearInterval(id);
@@ -75,25 +87,36 @@ export function DashboardClient({
     serviceItemId: string,
     approve: boolean
   ) => {
+    const key = `srv:${serviceItemId}`;
+    if (busyKey) return;
+    setBusyKey(key);
     setActionMsg(null);
-    const res = await fetch(`/api/appointments/${appointmentId}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: approve ? "approve_extorno" : "reject_service_deletion",
-        serviceItemId,
-      }),
-    });
-    const data = (await res.json()) as { error?: string };
-    if (!res.ok) {
-      setActionMsg(data.error || "No se pudo procesar la solicitud.");
-    } else {
-      setActionMsg(
-        approve
-          ? "Extorno ejecutado: servicio eliminado y saldo redistribuido."
-          : "Solicitud de eliminación rechazada."
-      );
-      fetchSummary();
+    try {
+      const res = await fetch(`/api/appointments/${appointmentId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: approve ? "approve_extorno" : "reject_service_deletion",
+          serviceItemId,
+        }),
+      });
+      if (res.status === 401 && typeof window !== "undefined") {
+        window.location.href = "/login";
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setActionMsg(data.error || "No se pudo procesar la solicitud.");
+      } else {
+        setActionMsg(
+          approve
+            ? "Extorno ejecutado: servicio eliminado y saldo redistribuido."
+            : "Solicitud de eliminación rechazada."
+        );
+        fetchSummary();
+      }
+    } finally {
+      setBusyKey(null);
     }
   };
 
@@ -102,22 +125,33 @@ export function DashboardClient({
     approve: boolean,
     reason?: string
   ) => {
+    const key = `exp:${expenseId}`;
+    if (busyKey) return;
+    setBusyKey(key);
     setActionMsg(null);
-    const res = await fetch("/api/expenses", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: approve ? "void" : "reject_void",
-        expenseId,
-        reason: reason || "Aprobado por administración",
-      }),
-    });
-    const data = (await res.json()) as { error?: string };
-    if (!res.ok) {
-      setActionMsg(data.error || "Error procesando egreso.");
-    } else {
-      setActionMsg(approve ? "Egreso anulado en caja." : "Solicitud de anulación rechazada.");
-      fetchSummary();
+    try {
+      const res = await fetch("/api/expenses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: approve ? "void" : "reject_void",
+          expenseId,
+          reason: reason || "Aprobado por administración",
+        }),
+      });
+      if (res.status === 401 && typeof window !== "undefined") {
+        window.location.href = "/login";
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setActionMsg(data.error || "Error procesando egreso.");
+      } else {
+        setActionMsg(approve ? "Egreso anulado en caja." : "Solicitud de anulación rechazada.");
+        fetchSummary();
+      }
+    } finally {
+      setBusyKey(null);
     }
   };
 
@@ -128,6 +162,21 @@ export function DashboardClient({
 
   return (
     <div className="space-y-6">
+      {fetchError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+        >
+          <span>{fetchError}</span>
+          <button
+            type="button"
+            onClick={() => fetchSummary()}
+            className="shrink-0 rounded-xl bg-rose-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-800 cursor-pointer"
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
       {/* Header & Filtros */}
       <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-5">
         <div>

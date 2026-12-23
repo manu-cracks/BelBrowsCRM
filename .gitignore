@@ -10,6 +10,3 @@ next-env.d.ts
 *.tsbuildinfo
 
 .dev.vars*
-
-# Clon temporal del CRM de origen
-temp-crm-source/

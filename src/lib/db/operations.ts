@@ -1,4 +1,5 @@
 import type { AppEnv } from "../cloudflare";
+import { AppError } from "../http-error";
 import {
   calculateCardSurchargeCents,
   calculateServiceCommissionCents,
@@ -7,13 +8,14 @@ import {
 import {
   getCachedAttendanceSettings,
   getCachedBonusSettings,
-  getCachedSalonConfig,
 } from "../kv-cache";
 import {
   calculatePunctuality,
   calculateShiftMetrics,
   getLimaNow,
   getShiftForDate,
+  isValidIsoDate,
+  isValidTimeHHMM,
   minutesToTime,
   resolvePeriodRange,
   timeToMinutes,
@@ -25,8 +27,26 @@ import type {
   PaymentMethod,
   PeriodType,
   ProductRecord,
+  SalonConfig,
   SessionUser,
 } from "../types";
+
+const ALLOWED_PAYMENT_METHODS = new Set<PaymentMethod>(["efectivo", "yape", "tarjeta", "mixto"]);
+const ALLOWED_MODALITIES = new Set<AppointmentModality>(["cita_whatsapp", "sin_cita"]);
+
+/** Lectura directa de D1 para operaciones financieras críticas (evita consistencia eventual de KV). */
+async function getFreshSalonConfig(env: AppEnv): Promise<SalonConfig> {
+  const row = await env.DB.prepare("SELECT * FROM salon_config WHERE id = 1").first<SalonConfig>();
+  return (
+    row ?? {
+      id: 1,
+      business_name: "Bell Pro System",
+      reference_advance_cents: 1000,
+      card_surcharge_pct: 3.0,
+      updated_at: new Date().toISOString(),
+    }
+  );
+}
 
 function newId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID()}`;
@@ -41,6 +61,9 @@ function buildPaymentSplit(params: {
   surchargePct: number;
 }) {
   const { method, baseAmountCents, surchargePct } = params;
+  if (!ALLOWED_PAYMENT_METHODS.has(method)) {
+    throw new AppError("Método de pago inválido.", 400);
+  }
   let cash = 0;
   let yape = 0;
   let cardBase = 0;
@@ -56,7 +79,7 @@ function buildPaymentSplit(params: {
     yape = Math.max(0, Math.round(params.yapeCents ?? 0));
     cardBase = Math.max(0, Math.round(params.cardCents ?? 0));
     if (cash + yape + cardBase !== baseAmountCents) {
-      throw new Error("En pago mixto, la suma de efectivo + Yape + tarjeta debe igualar el monto base.");
+      throw new AppError("En pago mixto, la suma de efectivo + Yape + tarjeta debe igualar el monto base.", 400);
     }
   }
 
@@ -99,14 +122,25 @@ export async function op_registrar_cita_completa(
     };
   }
 ) {
-  if (!input.clientName.trim() || !input.clientPhone.trim()) {
-    throw new Error("Nombre completo y celular de la clienta son obligatorios.");
+  const clientName = String(input.clientName || "").trim().slice(0, 120);
+  const clientPhone = String(input.clientPhone || "").trim().slice(0, 30);
+  if (!clientName || !clientPhone) {
+    throw new AppError("Nombre completo y celular de la clienta son obligatorios.", 400);
   }
-  if (!input.services || input.services.length === 0) {
-    throw new Error("Debes seleccionar al menos un servicio para la cita.");
+  if (!ALLOWED_MODALITIES.has(input.modality)) {
+    throw new AppError("Modalidad de cita inválida.", 400);
+  }
+  if (!isValidIsoDate(String(input.appointmentDate || ""))) {
+    throw new AppError("Fecha de cita inválida (usa formato YYYY-MM-DD).", 400);
+  }
+  if (!isValidTimeHHMM(String(input.startTime || ""))) {
+    throw new AppError("Hora de inicio inválida (usa formato HH:MM).", 400);
+  }
+  if (!Array.isArray(input.services) || input.services.length === 0 || input.services.length > 20) {
+    throw new AppError("Debes seleccionar entre 1 y 20 servicios para la cita.", 400);
   }
 
-  const config = await getCachedSalonConfig(env);
+  const config = await getFreshSalonConfig(env);
   const lima = getLimaNow();
 
   const serviceIds = [...new Set(input.services.map((s) => s.serviceId))];
@@ -150,7 +184,7 @@ export async function op_registrar_cita_completa(
   if ((blockRes.results ?? []).length > 0) {
     const b = blockRes.results![0];
     const name = specMap.get(b.specialist_id) || "Especialista";
-    throw new Error(`${name} tiene permiso/bloqueo programado en esa fecha (${b.reason}).`);
+    throw new AppError(`${name} tiene permiso/bloqueo programado en esa fecha (${b.reason}).`, 409);
   }
 
   let cursorMin = timeToMinutes(input.startTime);
@@ -159,10 +193,13 @@ export async function op_registrar_cita_completa(
 
   const resolvedItems = input.services.map((item) => {
     const srv = serviceMap.get(item.serviceId);
-    if (!srv) throw new Error(`Servicio inválido o inactivo: ${item.serviceId}`);
+    if (!srv) throw new AppError(`Servicio inválido o inactivo: ${item.serviceId}`, 400);
     const specName = specMap.get(item.specialistId);
-    if (!specName) throw new Error(`Especialista inválido o inactivo: ${item.specialistId}`);
+    if (!specName) throw new AppError(`Especialista inválido o inactivo: ${item.specialistId}`, 400);
 
+    if (item.startTime && !isValidTimeHHMM(item.startTime)) {
+      throw new AppError(`Hora de servicio inválida: ${item.startTime}`, 400);
+    }
     const startMin = item.startTime ? timeToMinutes(item.startTime) : cursorMin;
     const endMin = startMin + Number(srv.duration_minutes);
     cursorMin = endMin;
@@ -182,11 +219,44 @@ export async function op_registrar_cita_completa(
       service: srv,
       specialistId: item.specialistId,
       specialistName: specName,
+      startMin,
+      endMin,
       startTime: minutesToTime(startMin),
       endTime: minutesToTime(endMin),
       commissionCents,
     };
   });
+
+  // Validar en servidor que ninguna especialista tenga citas solapadas en la fecha/hora
+  const existingSlotsRes = await env.DB.prepare(
+    `SELECT aps.specialist_id, aps.start_time, aps.end_time
+     FROM appointment_services aps
+     JOIN appointments a ON a.id = aps.appointment_id
+     WHERE a.appointment_date = ?
+       AND a.status NOT IN ('cancelada', 'completada')
+       AND aps.deleted_at IS NULL
+       AND aps.status != 'completada'
+       AND aps.released_at IS NULL
+       AND aps.specialist_id IN (${specPlaceholders})`
+  )
+    .bind(input.appointmentDate, ...specIds)
+    .all<{ specialist_id: string; start_time: string; end_time: string }>();
+
+  for (const item of resolvedItems) {
+    const conflict = (existingSlotsRes.results ?? []).find((ex) => {
+      if (ex.specialist_id !== item.specialistId) return false;
+      const exStart = timeToMinutes(ex.start_time);
+      const exEnd = timeToMinutes(ex.end_time);
+      return item.startMin < exEnd && item.endMin > exStart;
+    });
+    if (conflict) {
+      throw new AppError(
+        `${item.specialistName} ya tiene una atención programada entre ${conflict.start_time} y ${conflict.end_time}.`,
+        409,
+        "SPECIALIST_OVERLAP"
+      );
+    }
+  }
 
   const overallEndTime = minutesToTime(
     Math.max(...resolvedItems.map((i) => timeToMinutes(i.endTime)))
@@ -222,7 +292,7 @@ export async function op_registrar_cita_completa(
   }
 
   const appointmentId = newId("appt");
-  const code = `BP-${Math.floor(10000 + Math.random() * 89999)}`;
+  const code = `BP-${crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`;
 
   const stmts: D1PreparedStatement[] = [];
 
@@ -261,7 +331,7 @@ export async function op_registrar_cita_completa(
         paymentSplit.cardSurchargeCents,
         paymentStatus,
         lima.isoLima,
-        input.notes?.trim() || null,
+        input.notes ? String(input.notes).trim().slice(0, 500) : null,
         user.id
       )
     );
@@ -278,15 +348,15 @@ export async function op_registrar_cita_completa(
         appointmentId,
         code,
         input.modality,
-        input.clientName.trim(),
-        input.clientPhone.trim(),
+        clientName,
+        clientPhone,
         input.appointmentDate,
         input.startTime,
         overallEndTime,
         totalDuration,
         totalPriceCents,
         totalPriceCents,
-        input.notes?.trim() || null,
+        input.notes ? String(input.notes).trim().slice(0, 500) : null,
         user.id
       )
     );
@@ -375,30 +445,31 @@ export async function op_registrar_pago_cita(
     notes?: string;
   }
 ) {
-  if (input.amountCents <= 0) {
-    throw new Error("El monto del pago debe ser mayor a cero.");
+  if (!Number.isFinite(input.amountCents) || input.amountCents <= 0) {
+    throw new AppError("El monto del pago debe ser mayor a cero.", 400);
   }
 
   const appt = await env.DB.prepare("SELECT * FROM appointments WHERE id = ?")
     .bind(input.appointmentId)
     .first<any>();
-  if (!appt) throw new Error("Cita no encontrada.");
-  if (appt.status === "cancelada") throw new Error("No se puede cobrar una cita cancelada.");
+  if (!appt) throw new AppError("Cita no encontrada.", 404);
+  if (appt.status === "cancelada") throw new AppError("No se puede cobrar una cita cancelada.", 409);
 
   const itemsRes = await env.DB.prepare(
-    "SELECT id, service_price_cents FROM appointment_services WHERE appointment_id = ? ORDER BY created_at ASC"
+    "SELECT id, service_price_cents FROM appointment_services WHERE appointment_id = ? AND deleted_at IS NULL ORDER BY created_at ASC"
   )
     .bind(input.appointmentId)
     .all<{ id: string; service_price_cents: number }>();
   const items = itemsRes.results ?? [];
 
-  const remaining = Math.max(0, Number(appt.total_price_cents) - Number(appt.advance_amount_cents));
+  const prevAdvanceCents = Number(appt.advance_amount_cents);
+  const remaining = Math.max(0, Number(appt.total_price_cents) - prevAdvanceCents);
   if (remaining <= 0) {
-    throw new Error("Esta cita ya se encuentra pagada al 100%.");
+    throw new AppError("Esta cita ya se encuentra pagada al 100%.", 409);
   }
   const appliedBaseCents = Math.min(remaining, Math.round(input.amountCents));
 
-  const config = await getCachedSalonConfig(env);
+  const config = await getFreshSalonConfig(env);
   const split = buildPaymentSplit({
     method: input.method,
     baseAmountCents: appliedBaseCents,
@@ -408,14 +479,14 @@ export async function op_registrar_pago_cita(
     surchargePct: config.card_surcharge_pct,
   });
 
-  const newAdvanceCents = Number(appt.advance_amount_cents) + appliedBaseCents;
+  const newAdvanceCents = prevAdvanceCents + appliedBaseCents;
   const newBalanceCents = Math.max(0, Number(appt.total_price_cents) - newAdvanceCents);
   const newSurchargeTotal = Number(appt.card_surcharge_cents || 0) + split.cardSurchargeCents;
   const newPaymentStatus =
     newAdvanceCents >= Number(appt.total_price_cents) ? "total" : "parcial";
   const paymentType =
     newAdvanceCents >= Number(appt.total_price_cents)
-      ? Number(appt.advance_amount_cents) === 0
+      ? prevAdvanceCents === 0
         ? "completo"
         : "saldo"
       : "adelanto";
@@ -426,13 +497,69 @@ export async function op_registrar_pago_cita(
   );
 
   const lima = getLimaNow();
-  const stmts: D1PreparedStatement[] = [
+  const stmts: D1PreparedStatement[] = [];
+  let updateApptIdx = 0;
+
+  if (!appt.ticket_number) {
+    stmts.push(
+      env.DB.prepare(
+        "UPDATE ticket_sequences SET current_val = current_val + 1 WHERE seq_name = 'appointment_ticket'"
+      )
+    );
+    updateApptIdx = 1;
+    stmts.push(
+      env.DB.prepare(
+        `UPDATE appointments
+         SET advance_amount_cents = ?,
+             balance_cents = ?,
+             card_surcharge_cents = ?,
+             payment_status = ?,
+             ticket_number = (SELECT printf('001-%07d', current_val) FROM ticket_sequences WHERE seq_name = 'appointment_ticket'),
+             ticket_issued_at = ?,
+             updated_at = datetime('now')
+         WHERE id = ? AND ticket_number IS NULL AND advance_amount_cents = ? AND status != 'cancelada'`
+      ).bind(
+        newAdvanceCents,
+        newBalanceCents,
+        newSurchargeTotal,
+        newPaymentStatus,
+        lima.isoLima,
+        input.appointmentId,
+        prevAdvanceCents
+      )
+    );
+  } else {
+    updateApptIdx = 0;
+    stmts.push(
+      env.DB.prepare(
+        `UPDATE appointments
+         SET advance_amount_cents = ?,
+             balance_cents = ?,
+             card_surcharge_cents = ?,
+             payment_status = ?,
+             updated_at = datetime('now')
+         WHERE id = ? AND advance_amount_cents = ? AND status != 'cancelada'`
+      ).bind(
+        newAdvanceCents,
+        newBalanceCents,
+        newSurchargeTotal,
+        newPaymentStatus,
+        input.appointmentId,
+        prevAdvanceCents
+      )
+    );
+  }
+
+  // Solo inserta el pago si el UPDATE optimista de appointments afectó exactamente 1 fila
+  stmts.push(
     env.DB.prepare(
       `INSERT INTO appointment_payments (
         id, appointment_id, payment_method, base_amount_cents, card_surcharge_cents,
         total_charged_cents, cash_cents, yape_cents, card_cents, payment_type,
         notes, registered_by, paid_at, paid_date, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'activo')`
+      )
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'activo'
+      WHERE (SELECT changes()) = 1`
     ).bind(
       newId("pay"),
       input.appointmentId,
@@ -448,65 +575,25 @@ export async function op_registrar_pago_cita(
       user.id,
       lima.isoLima,
       lima.dateStr
-    ),
-  ];
-
-  if (!appt.ticket_number) {
-    stmts.push(
-      env.DB.prepare(
-        "UPDATE ticket_sequences SET current_val = current_val + 1 WHERE seq_name = 'appointment_ticket'"
-      )
-    );
-    stmts.push(
-      env.DB.prepare(
-        `UPDATE appointments
-         SET advance_amount_cents = ?,
-             balance_cents = ?,
-             card_surcharge_cents = ?,
-             payment_status = ?,
-             ticket_number = (SELECT printf('001-%07d', current_val) FROM ticket_sequences WHERE seq_name = 'appointment_ticket'),
-             ticket_issued_at = ?,
-             updated_at = datetime('now')
-         WHERE id = ? AND ticket_number IS NULL`
-      ).bind(
-        newAdvanceCents,
-        newBalanceCents,
-        newSurchargeTotal,
-        newPaymentStatus,
-        lima.isoLima,
-        input.appointmentId
-      )
-    );
-  } else {
-    stmts.push(
-      env.DB.prepare(
-        `UPDATE appointments
-         SET advance_amount_cents = ?,
-             balance_cents = ?,
-             card_surcharge_cents = ?,
-             payment_status = ?,
-             updated_at = datetime('now')
-         WHERE id = ?`
-      ).bind(
-        newAdvanceCents,
-        newBalanceCents,
-        newSurchargeTotal,
-        newPaymentStatus,
-        input.appointmentId
-      )
-    );
-  }
+    )
+  );
 
   items.forEach((item, idx) => {
     stmts.push(
-      env.DB.prepare("UPDATE appointment_services SET advance_allocated_cents = ? WHERE id = ?").bind(
-        allocated[idx] ?? 0,
-        item.id
-      )
+      env.DB.prepare(
+        "UPDATE appointment_services SET advance_allocated_cents = ? WHERE id = ? AND (SELECT changes()) > 0"
+      ).bind(allocated[idx] ?? 0, item.id)
     );
   });
 
-  await env.DB.batch(stmts);
+  const batchResults = await env.DB.batch(stmts);
+  if ((batchResults[updateApptIdx]?.meta?.changes ?? 0) === 0) {
+    throw new AppError(
+      "Se detectó un pago simultáneo sobre esta cita. Recarga los datos antes de reintentar.",
+      409,
+      "CONCURRENT_PAYMENT"
+    );
+  }
   return env.DB.prepare("SELECT * FROM appointments WHERE id = ?")
     .bind(input.appointmentId)
     .first();
@@ -518,24 +605,29 @@ export async function op_registrar_pago_cita(
 export async function op_aprobar_extorno_servicio(
   env: AppEnv,
   user: SessionUser,
-  input: { serviceItemId: string }
+  input: { serviceItemId: string; appointmentId?: string }
 ) {
   if (user.role !== "admin") {
-    throw new Error("Solo la Administradora (Dueña) puede aprobar y ejecutar extornos.");
+    throw new AppError("Solo la Administradora (Dueña) puede aprobar y ejecutar extornos.", 403);
   }
 
-  const target = await env.DB.prepare("SELECT * FROM appointment_services WHERE id = ?")
+  const target = await env.DB.prepare(
+    "SELECT * FROM appointment_services WHERE id = ? AND deleted_at IS NULL"
+  )
     .bind(input.serviceItemId)
     .first<any>();
-  if (!target) throw new Error("El servicio solicitado no existe o ya fue eliminado.");
+  if (!target) throw new AppError("El servicio solicitado no existe o ya fue eliminado.", 404);
+  if (input.appointmentId && target.appointment_id !== input.appointmentId) {
+    throw new AppError("El servicio no pertenece a la cita indicada.", 400);
+  }
 
   const appt = await env.DB.prepare("SELECT * FROM appointments WHERE id = ?")
     .bind(target.appointment_id)
     .first<any>();
-  if (!appt) throw new Error("Cita padre no encontrada.");
+  if (!appt) throw new AppError("Cita padre no encontrada.", 404);
 
   const remainingRes = await env.DB.prepare(
-    "SELECT * FROM appointment_services WHERE appointment_id = ? AND id != ? ORDER BY created_at ASC"
+    "SELECT * FROM appointment_services WHERE appointment_id = ? AND id != ? AND deleted_at IS NULL ORDER BY created_at ASC"
   )
     .bind(target.appointment_id, input.serviceItemId)
     .all<any>();
@@ -545,6 +637,7 @@ export async function op_aprobar_extorno_servicio(
   const newDuration = remaining.reduce((acc, s) => acc + Number(s.duration_minutes), 0);
   const currentAdvance = Number(appt.advance_amount_cents);
   const retainedAdvance = Math.min(currentAdvance, newTotalPrice);
+  const refundCents = Math.max(0, currentAdvance - retainedAdvance);
   const newBalance = Math.max(0, newTotalPrice - retainedAdvance);
   const newPaymentStatus =
     newTotalPrice > 0 && retainedAdvance >= newTotalPrice
@@ -558,8 +651,12 @@ export async function op_aprobar_extorno_servicio(
     retainedAdvance
   );
 
+  const lima = getLimaNow();
   const stmts: D1PreparedStatement[] = [
-    env.DB.prepare("DELETE FROM appointment_services WHERE id = ?").bind(input.serviceItemId),
+    // Borrado lógico para conservar trazabilidad contable
+    env.DB.prepare(
+      "UPDATE appointment_services SET deleted_at = ?, deletion_requested = 0 WHERE id = ?"
+    ).bind(lima.isoLima, input.serviceItemId),
     env.DB.prepare(
       `UPDATE appointments
        SET total_price_cents = ?,
@@ -581,6 +678,29 @@ export async function op_aprobar_extorno_servicio(
     ),
   ];
 
+  // Si el adelanto excede el nuevo total, registrar extorno compensatorio en appointment_payments
+  if (refundCents > 0) {
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO appointment_payments (
+          id, appointment_id, payment_method, base_amount_cents, card_surcharge_cents,
+          total_charged_cents, cash_cents, yape_cents, card_cents, payment_type,
+          notes, registered_by, paid_at, paid_date, status
+        ) VALUES (?, ?, 'efectivo', ?, 0, ?, ?, 0, 0, 'extorno', ?, ?, ?, ?, 'activo')`
+      ).bind(
+        newId("pay"),
+        target.appointment_id,
+        refundCents,
+        refundCents,
+        refundCents,
+        `Extorno automático por eliminación de servicio: ${target.service_name}`,
+        user.id,
+        lima.isoLima,
+        lima.dateStr
+      )
+    );
+  }
+
   remaining.forEach((item, idx) => {
     stmts.push(
       env.DB.prepare(
@@ -594,6 +714,7 @@ export async function op_aprobar_extorno_servicio(
     deletedServiceName: target.service_name,
     newTotalPriceCents: newTotalPrice,
     redistributedAdvanceCents: retainedAdvance,
+    refundCents,
     remainingCount: remaining.length,
   };
 }
@@ -618,11 +739,11 @@ export async function op_procesar_venta_pos(
     }>;
   }
 ) {
-  if (!input.items || input.items.length === 0) {
-    throw new Error("El carrito de venta está vacío.");
+  if (!Array.isArray(input.items) || input.items.length === 0 || input.items.length > 50) {
+    throw new AppError("El carrito de venta está vacío o excede el límite permitido.", 400);
   }
 
-  const config = await getCachedSalonConfig(env);
+  const config = await getFreshSalonConfig(env);
   const lima = getLimaNow();
 
   const prodIds = [...new Set(input.items.map((i) => i.productId))];
@@ -680,7 +801,14 @@ export async function op_procesar_venta_pos(
     };
   });
 
-  const discountCents = Math.min(subtotalCents, Math.max(0, Math.round(input.discountCents ?? 0)));
+  const rawDiscount = Math.max(0, Math.round(Number(input.discountCents ?? 0)));
+  if (user.role !== "admin" && rawDiscount > Math.round(subtotalCents * 0.2)) {
+    throw new AppError(
+      "Descuentos mayores al 20% requieren autorización de la Administradora.",
+      403
+    );
+  }
+  const discountCents = Math.min(subtotalCents, rawDiscount);
   const netTotalCents = Math.max(0, subtotalCents - discountCents);
 
   const split = buildPaymentSplit({
@@ -900,7 +1028,13 @@ export async function op_marcar_asistencia_qr(
   }
 
   if (!existing) {
-    throw new Error(`${spec.full_name} aún no ha marcado entrada hoy.`);
+    throw new AppError(`${spec.full_name} aún no ha marcado entrada hoy.`, 400);
+  }
+  if (existing.check_out) {
+    throw new AppError(
+      `${spec.full_name} ya registró su salida hoy a las ${existing.check_out}.`,
+      409
+    );
   }
 
   if (input.action === "pausa_inicio") {
@@ -1065,19 +1199,19 @@ export async function op_dashboard_consolidado(
        WHERE status != 'cancelada' AND appointment_date BETWEEN ? AND ?`
     ).bind(startDate, endDate),
 
-    // 2. Desglose de pagos de citas por método (fecha real de cobro)
+    // 2. Desglose de pagos de citas por método (fecha real de cobro, restando extornos)
     env.DB.prepare(
       `SELECT
-         COALESCE(SUM(cash_cents), 0) AS cash_cents,
-         COALESCE(SUM(yape_cents), 0) AS yape_cents,
-         COALESCE(SUM(card_cents), 0) AS card_base_cents,
-         COALESCE(SUM(card_surcharge_cents), 0) AS card_surcharge_cents,
-         COUNT(*) FILTER (WHERE payment_method = 'mixto') AS mixto_count
+         COALESCE(SUM(CASE WHEN payment_type = 'extorno' THEN -cash_cents ELSE cash_cents END), 0) AS cash_cents,
+         COALESCE(SUM(CASE WHEN payment_type = 'extorno' THEN -yape_cents ELSE yape_cents END), 0) AS yape_cents,
+         COALESCE(SUM(CASE WHEN payment_type = 'extorno' THEN -card_cents ELSE card_cents END), 0) AS card_base_cents,
+         COALESCE(SUM(CASE WHEN payment_type = 'extorno' THEN -card_surcharge_cents ELSE card_surcharge_cents END), 0) AS card_surcharge_cents,
+         COUNT(*) FILTER (WHERE payment_method = 'mixto' AND payment_type != 'extorno') AS mixto_count
        FROM appointment_payments
        WHERE status = 'activo' AND paid_date BETWEEN ? AND ?`
     ).bind(startDate, endDate),
 
-    // 3. Producción por unidad / categoría / subcategoría (sobre ítems con recaudación efectiva)
+    // 3. Producción por unidad / categoría / subcategoría (sobre ítems activos con recaudación efectiva)
     env.DB.prepare(
       `SELECT
          aps.business_unit,
@@ -1093,6 +1227,7 @@ export async function op_dashboard_consolidado(
        FROM appointment_services aps
        JOIN appointments a ON a.id = aps.appointment_id
        WHERE a.status != 'cancelada'
+         AND aps.deleted_at IS NULL
          AND a.appointment_date BETWEEN ? AND ?
          AND (a.payment_status IN ('parcial','total') OR a.advance_amount_cents > 0)
        GROUP BY aps.business_unit, aps.category_name, COALESCE(aps.subcategory_name, 'General')`
@@ -1140,6 +1275,7 @@ export async function op_dashboard_consolidado(
        FROM appointment_services aps
        JOIN appointments a ON a.id = aps.appointment_id
        WHERE a.status != 'cancelada'
+         AND aps.deleted_at IS NULL
          AND a.appointment_date BETWEEN ? AND ?
          AND aps.specialist_id IS NOT NULL
          AND (a.payment_status IN ('parcial','total') OR a.advance_amount_cents > 0)
@@ -1174,8 +1310,9 @@ export async function op_dashboard_consolidado(
       `SELECT aps.*, a.appointment_code, a.client_name
        FROM appointment_services aps
        JOIN appointments a ON a.id = aps.appointment_id
-       WHERE aps.deletion_requested = 1
-       ORDER BY aps.created_at DESC`
+       WHERE aps.deletion_requested = 1 AND aps.deleted_at IS NULL
+       ORDER BY aps.created_at DESC
+       LIMIT 100`
     ),
 
     // 11. Alertas: solicitudes de anulación de gasto
@@ -1183,7 +1320,8 @@ export async function op_dashboard_consolidado(
       `SELECT id, expense_date, category, description, amount_cents, deletion_request_reason
        FROM expenses
        WHERE deletion_requested = 1 AND status = 'ACTIVO'
-       ORDER BY created_at DESC`
+       ORDER BY created_at DESC
+       LIMIT 100`
     ),
   ]);
 

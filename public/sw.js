@@ -4,9 +4,9 @@
 // - Navegaciones HTML: Network-First con respaldo /offline si no hay red
 // - Assets estáticos (/_next/static/*, /icons/*, /manifest.webmanifest): Cache-First / SWR
 
-const CACHE_NAME = "bell-pro-shell-v3-plum";
+const CACHE_NAME = "bell-pro-shell-v4-plum";
 const APP_SHELL_FILES = [
-  "/offline",
+  "/offline.html",
   "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
@@ -54,7 +54,7 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request).catch(async () => {
-        const cachedOffline = await caches.match("/offline");
+        const cachedOffline = await caches.match("/offline.html");
         return (
           cachedOffline ||
           new Response("Sin conexión", {

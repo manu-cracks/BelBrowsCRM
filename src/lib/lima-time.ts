@@ -148,26 +148,47 @@ export function calculateShiftMetrics(params: {
   };
 }
 
+export function isValidIsoDate(dateStr: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+export function isValidTimeHHMM(timeStr: string): boolean {
+  if (!/^\d{2}:\d{2}$/.test(timeStr)) return false;
+  const [h, m] = timeStr.split(":").map(Number);
+  return h >= 0 && h <= 23 && m >= 0 && m <= 59;
+}
+
 export function resolvePeriodRange(
   period: "diario" | "quincenal" | "mensual" | "rango",
   refDate?: string,
   customEnd?: string
 ): { startDate: string; endDate: string; label: string } {
-  const today = refDate && /^\d{4}-\d{2}-\d{2}$/.test(refDate) ? refDate : getLimaNow().dateStr;
+  const today = refDate && isValidIsoDate(refDate) ? refDate : getLimaNow().dateStr;
   const [yStr, mStr, dStr] = today.split("-");
   const year = Number(yStr);
   const month = Number(mStr);
   const day = Number(dStr);
   const pad = (n: number) => String(n).padStart(2, "0");
 
-  if (period === "rango" && customEnd && /^\d{4}-\d{2}-\d{2}$/.test(customEnd)) {
+  if (period === "rango" && customEnd && isValidIsoDate(customEnd)) {
     const start = today <= customEnd ? today : customEnd;
-    const end = today <= customEnd ? customEnd : today;
+    let end = today <= customEnd ? customEnd : today;
+    // Limitar rango máximo a 366 días para evitar escaneos masivos en D1
+    const startMs = Date.parse(`${start}T00:00:00Z`);
+    const endMs = Date.parse(`${end}T00:00:00Z`);
+    const maxRangeMs = 366 * 24 * 60 * 60 * 1000;
+    if (endMs - startMs > maxRangeMs) {
+      end = new Date(startMs + maxRangeMs).toISOString().slice(0, 10);
+    }
     return { startDate: start, endDate: end, label: `${start} al ${end}` };
   }
 
   if (period === "quincenal") {
-    const lastDay = new Date(year, month, 0).getDate();
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
     if (day <= 15) {
       return {
         startDate: `${year}-${pad(month)}-01`,
@@ -183,7 +204,7 @@ export function resolvePeriodRange(
   }
 
   if (period === "mensual") {
-    const lastDay = new Date(year, month, 0).getDate();
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
     return {
       startDate: `${year}-${pad(month)}-01`,
       endDate: `${year}-${pad(month)}-${pad(lastDay)}`,

@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import { Printer, X } from "lucide-react";
 import { formatSoles } from "@/lib/finance-math";
 
@@ -20,6 +20,7 @@ export interface TicketPayload {
   paidCents: number;
   balanceCents?: number;
   cardSurchargeCents?: number;
+  cardSurchargePct?: number;
   paymentMethod?: string;
 }
 
@@ -30,17 +31,38 @@ export function ThermalTicketModal({
   ticket: TicketPayload | null;
   onClose: () => void;
 }) {
+  useEffect(() => {
+    if (!ticket) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [ticket, onClose]);
+
   if (!ticket) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-card border border-line rounded-3xl max-w-sm w-full p-5 space-y-4 shadow-float">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="thermal-ticket-modal-title"
+      className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-card border border-line rounded-3xl max-w-sm w-full p-5 space-y-4 shadow-float"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between border-b border-line pb-3">
-          <h3 className="font-display text-xl font-normal text-ink">Vista Previa Ticket Térmico (80mm)</h3>
+          <h3 id="thermal-ticket-modal-title" className="font-display text-xl font-normal text-ink">
+            Vista Previa Ticket Térmico (80mm)
+          </h3>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full bg-line text-sub hover:text-ink cursor-pointer"
+            aria-label="Cerrar vista previa del ticket"
+            className="min-h-11 min-w-11 flex items-center justify-center rounded-full bg-line text-sub hover:text-ink cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -103,7 +125,11 @@ export function ThermalTicketModal({
             </div>
             {Boolean(ticket.cardSurchargeCents && ticket.cardSurchargeCents > 0) && (
               <div className="flex justify-between">
-                <span>Recargo Tarjeta (+3%):</span>
+                <span>
+                  {ticket.cardSurchargePct
+                    ? `Recargo Tarjeta (+${ticket.cardSurchargePct}%):`
+                    : "Recargo Tarjeta:"}
+                </span>
                 <span>{formatSoles(ticket.cardSurchargeCents!)}</span>
               </div>
             )}

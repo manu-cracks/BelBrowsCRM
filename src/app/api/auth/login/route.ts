@@ -6,12 +6,23 @@ import {
   verifyPassword,
 } from "@/lib/auth";
 import { getAppEnv } from "@/lib/cloudflare";
+import { recordAuditLog } from "@/lib/audit";
+import { handleApiError } from "@/lib/http-error";
+
+const LOGIN_MAX_ATTEMPTS = 8;
+const LOGIN_WINDOW_SECONDS = 15 * 60; // 15 minutos
+// Hash PBKDF2 dummy para igualar tiempo de respuesta cuando el usuario no existe
+const DUMMY_HASH =
+  "pbkdf2$100000$00112233445566778899aabbccddeeff$00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as { username?: string; password?: string };
-    const username = (body.username || "").trim().toLowerCase();
-    const password = body.password || "";
+    const body = (await request.json().catch(() => null)) as {
+      username?: string;
+      password?: string;
+    } | null;
+    const username = String(body?.username || "").trim().toLowerCase().slice(0, 64);
+    const password = String(body?.password || "");
 
     if (!username || !password) {
       return NextResponse.json(
@@ -21,6 +32,32 @@ export async function POST(request: Request) {
     }
 
     const env = await getAppEnv();
+    const ip =
+      request.headers.get("cf-connecting-ip") ||
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      "unknown";
+    const rlKey = `rl:login:${ip}:${username}`;
+
+    if (env.BELL_PRO_KV) {
+      try {
+        const rawCount = await env.BELL_PRO_KV.get(rlKey);
+        const attempts = rawCount ? Number(rawCount) : 0;
+        if (attempts >= LOGIN_MAX_ATTEMPTS) {
+          await recordAuditLog(env.DB, {
+            action: "auth.login_rate_limited",
+            details: { username },
+            request,
+          });
+          return NextResponse.json(
+            { error: "Demasiados intentos fallidos. Espera 15 minutos e intenta nuevamente." },
+            { status: 429, headers: { "Retry-After": String(LOGIN_WINDOW_SECONDS) } }
+          );
+        }
+      } catch {
+        // No bloquear login si KV tiene fallo transitorio
+      }
+    }
+
     const user = await env.DB.prepare(
       "SELECT id, username, full_name, password_hash, role, is_active FROM users WHERE LOWER(username) = ? LIMIT 1"
     )
@@ -34,19 +71,32 @@ export async function POST(request: Request) {
         is_active: number;
       }>();
 
-    if (!user || user.is_active !== 1) {
-      return NextResponse.json(
-        { error: "Credenciales inválidas o cuenta inactiva." },
-        { status: 401 }
-      );
+    const valid = user
+      ? (await verifyPassword(password, user.password_hash)) && user.is_active === 1
+      : (await verifyPassword(password, DUMMY_HASH), false);
+
+    if (!valid || !user) {
+      if (env.BELL_PRO_KV) {
+        try {
+          const prev = Number((await env.BELL_PRO_KV.get(rlKey)) || "0");
+          await env.BELL_PRO_KV.put(rlKey, String(prev + 1), {
+            expirationTtl: LOGIN_WINDOW_SECONDS,
+          });
+        } catch {
+          // Ignorar fallo de KV
+        }
+      }
+      await recordAuditLog(env.DB, {
+        userId: user?.id ?? null,
+        action: "auth.login_failed",
+        details: { username },
+        request,
+      });
+      return NextResponse.json({ error: "Credenciales inválidas." }, { status: 401 });
     }
 
-    const valid = await verifyPassword(password, user.password_hash);
-    if (!valid) {
-      return NextResponse.json(
-        { error: "Credenciales inválidas." },
-        { status: 401 }
-      );
+    if (env.BELL_PRO_KV) {
+      await env.BELL_PRO_KV.delete(rlKey).catch(() => {});
     }
 
     const token = await signSessionToken(
@@ -59,6 +109,14 @@ export async function POST(request: Request) {
       env.SESSION_SECRET
     );
 
+    await recordAuditLog(env.DB, {
+      userId: user.id,
+      action: "auth.login_success",
+      entityType: "users",
+      entityId: user.id,
+      request,
+    });
+
     const res = NextResponse.json({
       success: true,
       user: {
@@ -70,10 +128,7 @@ export async function POST(request: Request) {
     });
     res.cookies.set(SESSION_COOKIE_NAME, token, getSessionCookieOptions());
     return res;
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || "Error al iniciar sesión." },
-      { status: 500 }
-    );
+  } catch (err) {
+    return handleApiError(err, "auth.login", request, "Error al iniciar sesión.");
   }
 }

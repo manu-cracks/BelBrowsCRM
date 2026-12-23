@@ -4,8 +4,31 @@ import type { SessionUser, UserRole } from "./types";
 export const SESSION_COOKIE_NAME = "bell_pro_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 14; // 14 horas (cubre jornada completa)
 
+const DEV_FALLBACK_SECRET = "bell-pro-local-dev-only-secret-do-not-use-in-prod";
+
 function getSessionSecret(envSecret?: string): string {
-  return envSecret || process.env.SESSION_SECRET || "bell-pro-dev-fallback-secret-change-in-prod";
+  const configured = (envSecret || process.env.SESSION_SECRET || "").trim();
+  if (configured.length >= 32) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test") {
+    return configured || DEV_FALLBACK_SECRET;
+  }
+  throw new Error(
+    "CONFIG_ERROR: SESSION_SECRET no está configurado o tiene menos de 32 caracteres."
+  );
+}
+
+export function constantTimeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  const len = Math.max(ab.length, bb.length);
+  let diff = ab.length ^ bb.length;
+  for (let i = 0; i < len; i++) {
+    diff |= (ab[i] ?? 0) ^ (bb[i] ?? 0);
+  }
+  return diff === 0;
 }
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -156,23 +179,44 @@ export async function getServerSession(envSecret?: string): Promise<SessionUser 
 
 export async function requireSession(
   allowedRoles?: UserRole[],
-  envSecret?: string
+  envSecret?: string,
+  db?: D1Database
 ): Promise<SessionUser> {
   const session = await getServerSession(envSecret);
   if (!session) {
     throw new Error("NO_AUTORIZADO: Debes iniciar sesión.");
   }
-  if (allowedRoles && !allowedRoles.includes(session.role)) {
+
+  let effectiveSession = session;
+  if (db) {
+    const dbUser = await db
+      .prepare("SELECT role, is_active, full_name FROM users WHERE id = ? LIMIT 1")
+      .bind(session.id)
+      .first<{ role: UserRole; is_active: number; full_name: string }>();
+    if (!dbUser || dbUser.is_active !== 1) {
+      throw new Error("NO_AUTORIZADO: Cuenta inactiva o revocada.");
+    }
+    if (dbUser.role !== "admin" && dbUser.role !== "recepcionista") {
+      throw new Error("NO_AUTORIZADO: Rol inválido.");
+    }
+    effectiveSession = {
+      ...session,
+      role: dbUser.role,
+      full_name: dbUser.full_name || session.full_name,
+    };
+  }
+
+  if (allowedRoles && !allowedRoles.includes(effectiveSession.role)) {
     throw new Error("PROHIBIDO: No tienes permisos para esta acción.");
   }
-  return session;
+  return effectiveSession;
 }
 
 export function getSessionCookieOptions() {
   return {
     httpOnly: true,
     sameSite: "lax" as const,
-    secure: process.env.NODE_ENV === "production",
+    secure: process.env.NODE_ENV !== "development" && process.env.NODE_ENV !== "test",
     path: "/",
     maxAge: SESSION_TTL_SECONDS,
   };

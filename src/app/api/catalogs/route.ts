@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { getAppEnv } from "@/lib/cloudflare";
+import { recordAuditLog } from "@/lib/audit";
+import { AppError, handleApiError } from "@/lib/http-error";
 import {
   getCachedAttendanceSettings,
   getCachedBonusSettings,
@@ -11,10 +13,10 @@ import {
   KV_KEYS,
 } from "@/lib/kv-cache";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const env = await getAppEnv();
-    await requireSession(["admin", "recepcionista"], env.SESSION_SECRET);
+    await requireSession(["admin", "recepcionista"], env.SESSION_SECRET, env.DB);
 
     const [salonConfig, attendanceSettings, bonusSettings, hierarchy, specialistsCatalog] =
       await Promise.all([
@@ -32,20 +34,20 @@ export async function GET() {
       ...hierarchy,
       ...specialistsCatalog,
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || "Error cargando catálogos" },
-      { status: err?.message?.startsWith("NO_AUTORIZADO") ? 401 : 500 }
-    );
+  } catch (err) {
+    return handleApiError(err, "catalogs.get", request, "Error cargando catálogos.");
   }
 }
 
 export async function POST(request: Request) {
   try {
     const env = await getAppEnv();
-    const user = await requireSession(["admin", "recepcionista"], env.SESSION_SECRET);
-    const body = (await request.json()) as any;
-    const action = body.action as string;
+    const user = await requireSession(["admin", "recepcionista"], env.SESSION_SECRET, env.DB);
+    const body = (await request.json().catch(() => null)) as Record<string, any> | null;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new AppError("Cuerpo de solicitud inválido.", 400);
+    }
+    const action = String(body.action || "");
 
     if (action === "update_salon_config") {
       if (user.role !== "admin") {
@@ -256,36 +258,57 @@ export async function POST(request: Request) {
     }
 
     if (action === "create_block") {
+      if (user.role !== "admin") {
+        throw new AppError("Solo la Administradora puede registrar bloqueos de especialistas.", 403);
+      }
       if (!body.specialistId || !body.startDate || !body.endDate || !body.reason) {
-        return NextResponse.json(
-          { error: "Especialista, rango de fechas y motivo son obligatorios." },
-          { status: 400 }
-        );
+        throw new AppError("Especialista, rango de fechas y motivo son obligatorios.", 400);
       }
       const id = `blk-${crypto.randomUUID()}`;
       await env.DB.prepare(
         `INSERT INTO specialist_blocks (id, specialist_id, start_date, end_date, reason, is_active, created_by)
          VALUES (?, ?, ?, ?, ?, 1, ?)`
       )
-        .bind(id, body.specialistId, body.startDate, body.endDate, String(body.reason).trim(), user.id)
+        .bind(
+          id,
+          String(body.specialistId),
+          String(body.startDate),
+          String(body.endDate),
+          String(body.reason).trim().slice(0, 300),
+          user.id
+        )
         .run();
       await invalidateKVKeys(env.BELL_PRO_KV, [KV_KEYS.SPECIALISTS_CATALOG]);
+      await recordAuditLog(env.DB, {
+        userId: user.id,
+        action: "catalogs.create_block",
+        entityType: "specialist_blocks",
+        entityId: id,
+        request,
+      });
       return NextResponse.json({ success: true, id });
     }
 
     if (action === "deactivate_block") {
+      if (user.role !== "admin") {
+        throw new AppError("Solo la Administradora puede desactivar bloqueos.", 403);
+      }
       await env.DB.prepare("UPDATE specialist_blocks SET is_active = 0 WHERE id = ?")
-        .bind(body.blockId)
+        .bind(String(body.blockId || ""))
         .run();
       await invalidateKVKeys(env.BELL_PRO_KV, [KV_KEYS.SPECIALISTS_CATALOG]);
+      await recordAuditLog(env.DB, {
+        userId: user.id,
+        action: "catalogs.deactivate_block",
+        entityType: "specialist_blocks",
+        entityId: String(body.blockId || ""),
+        request,
+      });
       return NextResponse.json({ success: true });
     }
 
-    return NextResponse.json({ error: "Acción no soportada." }, { status: 400 });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || "Error actualizando catálogos" },
-      { status: 400 }
-    );
+    throw new AppError("Acción no soportada.", 400);
+  } catch (err) {
+    return handleApiError(err, "catalogs.post", request, "Error actualizando catálogos.");
   }
 }

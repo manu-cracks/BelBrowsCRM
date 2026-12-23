@@ -380,20 +380,42 @@ export async function sendCampaignBatch(
 
   if (!campaign) throw new CrmError("Campaña no encontrada.", 404);
 
+  const limit = Math.min(20, Math.max(1, batchSize));
+  const leaseNow = new Date().toISOString();
+  const staleBefore = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+
+  // Reclamo atómico por lease (evita envíos duplicados ante doble clic o pestañas concurrentes)
   const pendingRes = await ctx.db
     .prepare(
-      `SELECT id, contact_id, phone, contact_name
-       FROM crm_campaign_recipients
-       WHERE account_id = ? AND campaign_id = ? AND status = 'pending'
-       ORDER BY rowid ASC
-       LIMIT ?`
+      `UPDATE crm_campaign_recipients
+          SET sending_started_at = ?
+        WHERE id IN (
+          SELECT id
+            FROM crm_campaign_recipients
+           WHERE account_id = ? AND campaign_id = ? AND status = 'pending'
+             AND (sending_started_at IS NULL OR sending_started_at < ?)
+           ORDER BY rowid ASC
+           LIMIT ?
+        )
+        RETURNING id, contact_id, phone, contact_name`
     )
-    .bind(ctx.accountId, campaignId, Math.min(20, Math.max(1, batchSize)))
+    .bind(leaseNow, ctx.accountId, campaignId, staleBefore, limit)
     .all<{ id: string; contact_id: string; phone: string; contact_name: string | null }>();
 
   const pending = pendingRes.results;
   if (pending.length === 0) {
-    if (campaign.status !== "completed") {
+    // Solo marcar completada si no quedan pendientes (ni siquiera en curso)
+    const remainingAny = await ctx.db
+      .prepare(
+        `SELECT COUNT(*) AS cnt
+           FROM crm_campaign_recipients
+          WHERE account_id = ? AND campaign_id = ? AND status = 'pending'`
+      )
+      .bind(ctx.accountId, campaignId)
+      .first<{ cnt: number }>();
+
+    const stillPending = remainingAny?.cnt ?? 0;
+    if (stillPending === 0 && campaign.status !== "completed") {
       await ctx.db
         .prepare(
           `UPDATE crm_campaigns
@@ -405,10 +427,10 @@ export async function sendCampaignBatch(
     }
     return {
       processed: 0,
-      remaining: 0,
+      remaining: stillPending,
       sentCount: campaign.sent_count,
       failedCount: campaign.failed_count,
-      status: "completed" as const,
+      status: stillPending === 0 ? ("completed" as const) : ("running" as const),
     };
   }
 

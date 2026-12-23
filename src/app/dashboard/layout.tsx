@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getServerSession } from "@/lib/auth";
+import { requireSession } from "@/lib/auth";
 import { getAppEnv } from "@/lib/cloudflare";
 import { AppShell } from "@/components/AppShell";
 
@@ -13,9 +13,9 @@ export default async function DashboardLayout({
   let session = null;
   try {
     const env = await getAppEnv();
-    session = await getServerSession(env.SESSION_SECRET);
+    session = await requireSession(["admin", "recepcionista"], env.SESSION_SECRET, env.DB);
   } catch {
-    session = await getServerSession();
+    session = null;
   }
 
   if (!session) {

@@ -15,8 +15,8 @@
   --color-card: #fffdfb;         /* tarjetas */
   --color-line: #ebe2e1;         /* bordes suaves */
   --color-line-strong: #dacdcf;  /* bordes marcados / hover */
-  --color-faint: #b6a7ad;
-  --color-mute: #9a8992;
+  --color-faint: #75646d;
+  --color-mute: #6a5963;
   --color-sub: #7b6873;          /* texto secundario */
   --color-body: #5b4657;         /* texto de cuerpo */
   --color-body-strong: #463243;
@@ -92,6 +92,15 @@ body {
   select,
   textarea {
     accent-color: var(--color-plum);
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--color-plum);
+    outline-offset: 2px;
   }
 
   table thead th {
