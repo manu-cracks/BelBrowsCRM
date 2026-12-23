@@ -305,15 +305,16 @@ export function AppShell({
 
   return (
     <div className="relative min-h-screen flex flex-col lg:flex-row bg-paper text-ink">
-      {/* Fondo arquitectónico spa Bel Brows fijo con velo editorial suave */}
+      {/* Fondo arquitectónico spa Bel Brows nítido (100% sin membrana opaca) */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/images/dashboard-spa-bg.jpg"
           alt=""
-          className="h-full w-full object-cover object-center opacity-[0.42]"
+          className="h-full w-full object-cover object-center"
         />
-        <div className="absolute inset-0 bg-gradient-to-br from-[#f8f3f0]/62 via-[#f6f1ee]/48 to-[#f2e8e4]/58" />
+        {/* Brillo sutil solo en la franja superior para nitidez del título sin opacar el fondo */}
+        <div className="absolute inset-x-0 top-0 h-36 bg-gradient-to-b from-[#fffdfb]/35 via-[#fffdfb]/12 to-transparent" />
       </div>
 
       {/* Mobile Header */}
