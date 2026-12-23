@@ -201,7 +201,10 @@ export default function AgendaPage() {
       }));
       const res = await fetch("/api/appointments", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": crypto.randomUUID(),
+        },
         body: JSON.stringify({
           modality,
           clientName,
@@ -242,28 +245,36 @@ export default function AgendaPage() {
 
   const handlePaySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!payingAppt) return;
-    const baseCents = solesToCents(payAmountSoles);
-    const res = await fetch(`/api/appointments/${payingAppt.id}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "pay",
-        amountCents: baseCents,
-        method: payMethod,
-        cashCents: solesToCents(payMixCash),
-        yapeCents: solesToCents(payMixYape),
-        cardCents: solesToCents(payMixCard),
-      }),
-    });
-    const data = (await res.json()) as { error?: string };
-    if (!res.ok) {
-      setFeedback({ type: "err", text: data.error || "No se pudo registrar el cobro." });
-      return;
+    if (!payingAppt || submitting) return;
+    setSubmitting(true);
+    try {
+      const baseCents = solesToCents(payAmountSoles);
+      const res = await fetch(`/api/appointments/${payingAppt.id}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": crypto.randomUUID(),
+        },
+        body: JSON.stringify({
+          action: "pay",
+          amountCents: baseCents,
+          method: payMethod,
+          cashCents: solesToCents(payMixCash),
+          yapeCents: solesToCents(payMixYape),
+          cardCents: solesToCents(payMixCard),
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setFeedback({ type: "err", text: data.error || "No se pudo registrar el cobro." });
+        return;
+      }
+      setPayingAppt(null);
+      setFeedback({ type: "ok", text: "Pago registrado y ticket actualizado." });
+      loadAll(selectedDate);
+    } finally {
+      setSubmitting(false);
     }
-    setPayingAppt(null);
-    setFeedback({ type: "ok", text: "Pago registrado y ticket actualizado." });
-    loadAll(selectedDate);
   };
 
   const handleReleaseService = async (appointmentId: string, serviceItemId: string) => {

@@ -660,37 +660,43 @@ function BandejaContent() {
     }
   }, [initialChatParam, initialContactParam, selectConversation]);
 
-  // Polling inteligente cada 5 s
+  // Polling inteligente cada 5 s (evita solapamiento y pausa sin red o en segundo plano)
   useEffect(() => {
+    let pollingInFlight = false;
     const timer = setInterval(async () => {
-      if (document.hidden) return;
-      pollTickRef.current += 1;
+      if (document.hidden || !navigator.onLine || pollingInFlight) return;
+      pollingInFlight = true;
+      try {
+        pollTickRef.current += 1;
 
-      const list = await fetchConversations({ silent: true });
-      if (!selected) return;
+        const list = await fetchConversations({ silent: true });
+        if (!selected) return;
 
-      const updated = list?.find((c) => c.id === selected);
-      const signalKey = updated
-        ? `${updated.last_message_at ?? ""}|${updated.unread_count}|${updated.last_message_text ?? ""}`
-        : "";
-      const prevSignal = lastConvSignalRef.current.get(selected);
-      if (updated) lastConvSignalRef.current.set(selected, signalKey);
+        const updated = list?.find((c) => c.id === selected);
+        const signalKey = updated
+          ? `${updated.last_message_at ?? ""}|${updated.unread_count}|${updated.last_message_text ?? ""}`
+          : "";
+        const prevSignal = lastConvSignalRef.current.get(selected);
+        if (updated) lastConvSignalRef.current.set(selected, signalKey);
 
-      const cached = threadCacheRef.current.get(selected);
-      const hasPendingStatus = Boolean(
-        cached?.messages.some(
-          (m) =>
-            m.sender_type === "agent" &&
-            (m.status === "sending" || m.status === "sent" || m.status === "delivered")
-        )
-      );
+        const cached = threadCacheRef.current.get(selected);
+        const hasPendingStatus = Boolean(
+          cached?.messages.some(
+            (m) =>
+              m.sender_type === "agent" &&
+              (m.status === "sending" || m.status === "sent" || m.status === "delivered")
+          )
+        );
 
-      const changed = Boolean(updated && prevSignal !== undefined && prevSignal !== signalKey);
-      const hasUnread = Boolean(updated && updated.unread_count > 0);
-      const periodicSync = pollTickRef.current % 3 === 0;
+        const changed = Boolean(updated && prevSignal !== undefined && prevSignal !== signalKey);
+        const hasUnread = Boolean(updated && updated.unread_count > 0);
+        const periodicSync = pollTickRef.current % 3 === 0;
 
-      if (changed || hasUnread || hasPendingStatus || periodicSync) {
-        await syncThread(selected, { silent: true });
+        if (changed || hasUnread || hasPendingStatus || periodicSync) {
+          await syncThread(selected, { silent: true });
+        }
+      } finally {
+        pollingInFlight = false;
       }
     }, POLL_MS);
 

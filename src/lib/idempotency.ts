@@ -62,9 +62,15 @@ export async function withIdempotency(
     const res = await execute();
     const status = res.status ?? 200;
     await db
-      .prepare("UPDATE idempotency_keys SET status_code = ?, response_json = ? WHERE key = ?")
-      .bind(status, JSON.stringify(res.body), compositeKey)
-      .run()
+      .batch([
+        db
+          .prepare("UPDATE idempotency_keys SET status_code = ?, response_json = ? WHERE key = ?")
+          .bind(status, JSON.stringify(res.body), compositeKey),
+        // Auto-purga de claves antiguas (> 24 h) sin requerir cron externo
+        db.prepare(
+          "DELETE FROM idempotency_keys WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')"
+        ),
+      ])
       .catch(() => {});
     return NextResponse.json(res.body, { status });
   } catch (err) {

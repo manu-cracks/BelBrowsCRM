@@ -195,7 +195,10 @@ export default function PosPage() {
     setFeedback(null);
     const res = await fetch("/api/pos", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": crypto.randomUUID(),
+      },
       body: JSON.stringify({
         action: "sale",
         clientName,
@@ -244,7 +247,10 @@ export default function PosPage() {
     if (!consumptionProd) return;
     const res = await fetch("/api/pos", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": crypto.randomUUID(),
+      },
       body: JSON.stringify({
         action: "internal_consumption",
         productId: consumptionProd.id,
