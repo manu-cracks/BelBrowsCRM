@@ -95,8 +95,8 @@ export function PwaInstallButton({ compact = false }: { compact?: boolean }) {
         onClick={handleInstall}
         className={
           compact
-            ? "flex items-center justify-center gap-2 w-full py-2 rounded-xl bg-plum/15 hover:bg-plum/25 border border-plum/30 text-plum-soft text-xs font-medium transition cursor-pointer"
-            : "flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-line hover:bg-line-strong border border-line-strong text-plum-soft text-xs font-medium transition cursor-pointer"
+            ? "flex items-center justify-center gap-2 w-full py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#efe3e6] to-[#e6d5da] hover:from-[#ead9de] hover:to-[#dfc9d0] border border-[#cfb9c0] shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] text-[#4b3546] text-xs font-medium transition cursor-pointer"
+            : "flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-full bg-gradient-to-b from-[#f3e7ea] to-[#ebd9de] hover:from-[#eddce0] hover:to-[#e3cdd3] border border-[#d6c2c8] text-[#4b3546] text-xs font-medium transition cursor-pointer"
         }
       >
         {isIos && !canInstall ? <Share className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
@@ -131,7 +131,7 @@ export function PwaNotificationToggle() {
     setPermission(result);
     if (result === "granted" && "serviceWorker" in navigator) {
       const reg = await navigator.serviceWorker.ready;
-      await reg.showNotification("Bell Pro System", {
+      await reg.showNotification("Bel Brows Pro", {
         body: "Notificaciones de alertas activadas en este dispositivo.",
         icon: "/icons/icon-192.png",
         badge: "/icons/icon-192.png",
@@ -142,7 +142,7 @@ export function PwaNotificationToggle() {
 
   if (permission === "granted") {
     return (
-      <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-500/20 text-[11px] text-emerald-700 flex items-center gap-2">
+      <div className="px-3 py-2 rounded-xl bg-emerald-50/90 border border-emerald-500/20 text-[11px] text-emerald-700 flex items-center justify-center gap-2">
         <Bell className="w-3.5 h-3.5 shrink-0" />
         <span>Alertas PWA activas</span>
       </div>
@@ -154,7 +154,7 @@ export function PwaNotificationToggle() {
       type="button"
       onClick={handleEnable}
       disabled={permission === "denied"}
-      className="flex items-center justify-center gap-2 w-full py-2 rounded-xl bg-paper hover:bg-line border border-line text-body text-xs font-medium transition cursor-pointer disabled:opacity-50"
+      className="flex items-center justify-center gap-2 w-full py-2.5 px-3 rounded-xl bg-[#fffdfb]/90 hover:bg-[#f6efec] border border-[#e5dad6] shadow-soft text-[#4b3546] text-xs font-medium transition cursor-pointer disabled:opacity-50"
     >
       <BellOff className="w-3.5 h-3.5 text-plum" />
       <span>{permission === "denied" ? "Alertas bloqueadas" : "Activar Alertas PWA"}</span>
