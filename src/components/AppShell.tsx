@@ -119,15 +119,15 @@ export function AppShell({
             key={item.href}
             href={item.href}
             onClick={onNavigate}
-            className={`group flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] transition ${
+            className={`group flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] transition-all duration-200 ease-out ${
               active
                 ? "bg-plum text-paper shadow-soft"
-                : "text-body hover:bg-lilac hover:text-plum"
+                : "text-body hover:bg-lilac hover:text-plum hover:translate-x-1"
             }`}
           >
             <Icon
               strokeWidth={1.5}
-              className={`w-[18px] h-[18px] shrink-0 ${active ? "text-paper" : "text-sub group-hover:text-plum"}`}
+              className={`w-[18px] h-[18px] shrink-0 transition-transform duration-200 group-hover:scale-110 ${active ? "text-paper" : "text-sub group-hover:text-plum"}`}
             />
             <span className="flex-1 tracking-[0.02em]">{item.label}</span>
             {active && <ChevronRight strokeWidth={1.5} className="w-3.5 h-3.5 opacity-70" />}
