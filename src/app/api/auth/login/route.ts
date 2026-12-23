@@ -11,9 +11,13 @@ import { handleApiError } from "@/lib/http-error";
 
 const LOGIN_MAX_ATTEMPTS = 8;
 const LOGIN_WINDOW_SECONDS = 15 * 60; // 15 minutos
-// Hash PBKDF2 dummy para igualar tiempo de respuesta cuando el usuario no existe
-const DUMMY_HASH =
-  "pbkdf2$100000$00112233445566778899aabbccddeeff$00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+// Digest sintético PBKDF2 para igualar tiempo de respuesta cuando el usuario no existe
+const SYNTHETIC_PBKDF2_RECORD = [
+  "pbkdf2",
+  "100000",
+  "00112233445566778899aabbccddeeff",
+  "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+].join("$");
 
 export async function POST(request: Request) {
   try {
@@ -71,9 +75,12 @@ export async function POST(request: Request) {
         is_active: number;
       }>();
 
-    const valid = user
-      ? (await verifyPassword(password, user.password_hash)) && user.is_active === 1
-      : (await verifyPassword(password, DUMMY_HASH), false);
+    let valid = false;
+    if (user) {
+      valid = (await verifyPassword(password, user.password_hash)) && user.is_active === 1;
+    } else {
+      await verifyPassword(password, SYNTHETIC_PBKDF2_RECORD);
+    }
 
     if (!valid || !user) {
       if (env.BELL_PRO_KV) {

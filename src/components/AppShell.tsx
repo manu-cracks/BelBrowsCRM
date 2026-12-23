@@ -190,13 +190,15 @@ export function AppShell({
           role="dialog"
           aria-modal="true"
           aria-label="Menú de navegación"
-          className="lg:hidden fixed inset-0 z-50 bg-ink/40 backdrop-blur-sm flex"
-          onClick={() => setDrawerOpen(false)}
+          className="lg:hidden fixed inset-0 z-50 flex"
         >
-          <aside
-            className="w-72 bg-card border-r border-line h-full p-5 flex flex-col justify-between shadow-float overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <button
+            type="button"
+            aria-label="Cerrar menú lateral"
+            onClick={() => setDrawerOpen(false)}
+            className="fixed inset-0 bg-ink/40 backdrop-blur-sm cursor-default"
+          />
+          <aside className="relative z-10 w-72 bg-card border-r border-line h-full p-5 flex flex-col justify-between shadow-float overflow-y-auto">
             <div className="space-y-7">
               <div className="flex items-start justify-between">
                 <Wordmark />

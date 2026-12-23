@@ -4,7 +4,7 @@ import type { SessionUser, UserRole } from "./types";
 export const SESSION_COOKIE_NAME = "bell_pro_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 14; // 14 horas (cubre jornada completa)
 
-const DEV_FALLBACK_SECRET = "bell-pro-local-dev-only-secret-do-not-use-in-prod";
+let ephemeralDevKey: string | null = null;
 
 function getSessionSecret(envSecret?: string): string {
   const configured = (envSecret || process.env.SESSION_SECRET || "").trim();
@@ -12,7 +12,9 @@ function getSessionSecret(envSecret?: string): string {
     return configured;
   }
   if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test") {
-    return configured || DEV_FALLBACK_SECRET;
+    if (configured) return configured;
+    ephemeralDevKey ??= `${crypto.randomUUID()}${crypto.randomUUID()}`;
+    return ephemeralDevKey;
   }
   throw new Error(
     "CONFIG_ERROR: SESSION_SECRET no está configurado o tiene menos de 32 caracteres."
