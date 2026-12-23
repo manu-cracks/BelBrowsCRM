@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/auth";
 import { getAppEnv } from "@/lib/cloudflare";
 import { recordAuditLog } from "@/lib/audit";
 import { AppError, handleApiError } from "@/lib/http-error";
+import { invalidateDashboardCache } from "@/lib/kv-cache";
 import { getLimaNow, isValidIsoDate, resolvePeriodRange } from "@/lib/lima-time";
 import type { ExpensePaymentMethod, PeriodType } from "@/lib/types";
 
@@ -88,6 +89,7 @@ export async function POST(request: Request) {
       });
 
       const created = await env.DB.prepare("SELECT * FROM expenses WHERE id = ?").bind(id).first();
+      await invalidateDashboardCache(env.BELL_PRO_KV);
       return NextResponse.json({ success: true, expense: created });
     }
 
@@ -142,6 +144,7 @@ export async function POST(request: Request) {
         details: { reason },
         request,
       });
+      await invalidateDashboardCache(env.BELL_PRO_KV);
       return NextResponse.json({ success: true });
     }
 

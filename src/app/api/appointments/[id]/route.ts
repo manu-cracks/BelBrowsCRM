@@ -4,6 +4,7 @@ import { getAppEnv } from "@/lib/cloudflare";
 import { recordAuditLog } from "@/lib/audit";
 import { AppError, handleApiError } from "@/lib/http-error";
 import { withIdempotency } from "@/lib/idempotency";
+import { invalidateDashboardCache } from "@/lib/kv-cache";
 import {
   op_aprobar_extorno_servicio,
   op_registrar_pago_cita,
@@ -43,6 +44,7 @@ export async function POST(
           details: { amountCents: Number(body.amountCents || 0), method: body.method },
           request,
         });
+        await invalidateDashboardCache(env.BELL_PRO_KV);
         return { body: { success: true, appointment: updated } };
       });
     }
@@ -113,6 +115,7 @@ export async function POST(
         details: { serviceItemId: body.serviceItemId, ...result },
         request,
       });
+      await invalidateDashboardCache(env.BELL_PRO_KV);
       return NextResponse.json({ success: true, result });
     }
 
@@ -137,6 +140,7 @@ export async function POST(
         details: { reason },
         request,
       });
+      await invalidateDashboardCache(env.BELL_PRO_KV);
       return NextResponse.json({ success: true });
     }
 

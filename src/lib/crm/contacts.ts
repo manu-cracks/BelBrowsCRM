@@ -53,6 +53,17 @@ async function assertContact(ctx: CrmContext, contactId: string) {
   if (!row) throw new CrmError("Contacto no encontrado.", 404);
 }
 
+function buildFtsQuery(raw: string): string | null {
+  const tokens = raw
+    .trim()
+    .split(/\s+/)
+    .map((t) => t.replaceAll(/[^\p{L}\p{N}]/gu, ""))
+    .filter((t) => t.length >= 2)
+    .slice(0, 6);
+  if (tokens.length === 0) return null;
+  return tokens.map((t) => `"${t}"*`).join(" AND ");
+}
+
 export async function listContacts(
   ctx: CrmContext,
   opts: { search: string; tagId: string; page: number }
@@ -61,11 +72,18 @@ export async function listContacts(
   const params: unknown[] = [ctx.accountId];
   const search = opts.search.trim().slice(0, 40);
   if (search) {
-    // instr evita comodines de LIKE y el límite de longitud de patrones de D1.
-    where.push(
-      "(instr(lower(coalesce(c.name,'')), lower(?)) > 0 OR instr(c.phone, ?) > 0 OR instr(lower(coalesce(c.email,'')), lower(?)) > 0)"
-    );
-    params.push(search, search, search);
+    const ftsQuery = buildFtsQuery(search);
+    if (ftsQuery) {
+      where.push(
+        "c.id IN (SELECT contact_id FROM crm_contacts_fts WHERE account_id = ? AND crm_contacts_fts MATCH ?)"
+      );
+      params.push(ctx.accountId, ftsQuery);
+    } else {
+      where.push(
+        "(instr(lower(coalesce(c.name,'')), lower(?)) > 0 OR instr(c.phone, ?) > 0 OR instr(lower(coalesce(c.email,'')), lower(?)) > 0)"
+      );
+      params.push(search, search, search);
+    }
   }
   if (opts.tagId) {
     where.push(

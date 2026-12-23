@@ -4,6 +4,7 @@ import { getAppEnv } from "@/lib/cloudflare";
 import { recordAuditLog } from "@/lib/audit";
 import { AppError, handleApiError } from "@/lib/http-error";
 import { withIdempotency } from "@/lib/idempotency";
+import { invalidateDashboardCache } from "@/lib/kv-cache";
 import {
   op_procesar_venta_pos,
   op_registrar_consumo_interno,
@@ -87,6 +88,7 @@ export async function POST(request: Request) {
           entityId: (sale as { id?: string } | null)?.id,
           request,
         });
+        await invalidateDashboardCache(env.BELL_PRO_KV);
         return { body: { success: true, sale } };
       });
     }

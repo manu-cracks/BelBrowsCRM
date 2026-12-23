@@ -16,9 +16,11 @@ import {
   Clock,
   ChevronRight,
   MessageCircle,
+  KeyRound,
 } from "lucide-react";
 import type { SessionUser } from "@/lib/types";
 import { PwaInstallButton, PwaNotificationToggle } from "@/components/PwaManager";
+import { ChangePasswordModal } from "@/components/ChangePasswordModal";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -70,6 +72,7 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [limaClock, setLimaClock] = useState("");
 
   useEffect(() => {
@@ -153,6 +156,17 @@ export function AppShell({
           </div>
         </div>
       </div>
+      <button
+        type="button"
+        onClick={() => {
+          setDrawerOpen(false);
+          setPasswordModalOpen(true);
+        }}
+        className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl border border-line text-sub hover:text-plum hover:border-line-strong hover:bg-lilac/50 text-[11px] uppercase tracking-[0.18em] transition cursor-pointer"
+      >
+        <KeyRound strokeWidth={1.5} className="w-4 h-4" />
+        <span>Cambiar contraseña</span>
+      </button>
       <button
         type="button"
         onClick={handleLogout}
@@ -247,6 +261,11 @@ export function AppShell({
       <main className="flex-1 lg:pl-68 min-w-0">
         <div className="max-w-7xl mx-auto px-4 py-6 sm:px-6 lg:px-10 lg:py-10">{children}</div>
       </main>
+
+      <ChangePasswordModal
+        open={passwordModalOpen}
+        onClose={() => setPasswordModalOpen(false)}
+      />
     </div>
   );
 }

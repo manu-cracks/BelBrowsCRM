@@ -17,9 +17,11 @@ export const KV_KEYS = {
   BONUS_SETTINGS: "cfg:bonus_settings:v1",
   SERVICES_HIERARCHY: "cat:services_hierarchy:v1",
   SPECIALISTS_CATALOG: "cat:specialists_catalog:v1",
+  DASHBOARD_VERSION: "ver:dashboard:v1",
 } as const;
 
 const CACHE_TTL_SECONDS = 60 * 60 * 6; // 6 horas con invalidación explícita al editar
+const DASHBOARD_CACHE_TTL_SECONDS = 60; // 60s con invalidación O(1) por versión al mutar datos
 
 async function readThroughKV<T>(
   kv: KVNamespace | undefined,
@@ -59,6 +61,38 @@ export async function invalidateKVKeys(kv: KVNamespace | undefined, keys: string
       }
     })
   );
+}
+
+/** Invalida en O(1) todas las vistas cacheadas del Dashboard incrementando su versión. */
+export async function invalidateDashboardCache(kv: KVNamespace | undefined): Promise<void> {
+  if (!kv) return;
+  try {
+    await kv.put(KV_KEYS.DASHBOARD_VERSION, crypto.randomUUID(), {
+      expirationTtl: CACHE_TTL_SECONDS,
+    });
+  } catch {
+    // Fallback silencioso
+  }
+}
+
+export async function readThroughDashboardKV<T>(
+  kv: KVNamespace | undefined,
+  cacheKeySuffix: string,
+  loader: () => Promise<T>
+): Promise<T> {
+  if (!kv) return loader();
+  let version = "v0";
+  try {
+    version = (await kv.get(KV_KEYS.DASHBOARD_VERSION)) || "v0";
+    const key = `dash:${version}:${cacheKeySuffix}`;
+    const cached = await kv.get(key, "json");
+    if (cached !== null) return cached as T;
+    const fresh = await loader();
+    await kv.put(key, JSON.stringify(fresh), { expirationTtl: DASHBOARD_CACHE_TTL_SECONDS }).catch(() => {});
+    return fresh;
+  } catch {
+    return loader();
+  }
 }
 
 export async function getCachedSalonConfig(env: AppEnv): Promise<SalonConfig> {
