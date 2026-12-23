@@ -234,54 +234,54 @@ export function DashboardClient({
 
       {/* 1. KPIs Financieros del Día */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-card border border-line rounded-2xl p-4 space-y-2 shadow-soft">
+        <div className="bg-card border border-line rounded-2xl p-4 space-y-2 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float">
           <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.2em] text-sub">
             <span>Citas del Periodo</span>
             <CalendarCheck className="w-4 h-4 text-sky-600" />
           </div>
-          <div className="font-display text-3xl font-normal text-ink">
+          <div className="font-display text-3xl font-normal text-ink tabular-nums">
             {summary.kpis.confirmedAppointmentsCount}
             <span className="text-xs font-normal text-mute ml-2">
               confirmadas / {summary.kpis.appointmentsCount} totales
             </span>
           </div>
-          <div className="text-[11px] text-sub">
+          <div className="text-[11px] text-sub tabular-nums">
             Por cobrar en citas: <span className="text-plum-soft font-medium">{formatSoles(summary.kpis.pendingBalanceCents)}</span>
           </div>
         </div>
 
-        <div className="bg-card border border-line rounded-2xl p-4 space-y-2 shadow-soft">
+        <div className="bg-card border border-line rounded-2xl p-4 space-y-2 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float">
           <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.2em] text-sub">
             <span>Ingresos Totales (Neto)</span>
             <TrendingUp className="w-4 h-4 text-emerald-600" />
           </div>
-          <div className="font-display text-3xl font-normal text-emerald-600">
+          <div className="font-display text-3xl font-normal text-emerald-600 tabular-nums">
             {formatSoles(summary.kpis.totalIncomeCents)}
           </div>
-          <div className="text-[11px] text-sub">
+          <div className="text-[11px] text-sub tabular-nums">
             Salón &amp; Spa {formatSoles(summary.kpis.salonSpaIncomeCents)} + Micro {formatSoles(summary.kpis.micropigmentationIncomeCents)}
           </div>
         </div>
 
-        <div className="bg-card border border-line rounded-2xl p-4 space-y-2 shadow-soft">
+        <div className="bg-card border border-line rounded-2xl p-4 space-y-2 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float">
           <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.2em] text-sub">
             <span>Egresos Activos</span>
             <TrendingDown className="w-4 h-4 text-rose-600" />
           </div>
-          <div className="font-display text-3xl font-normal text-rose-600">
+          <div className="font-display text-3xl font-normal text-rose-600 tabular-nums">
             {formatSoles(summary.kpis.expensesTotalCents)}
           </div>
-          <div className="text-[11px] text-sub">
+          <div className="text-[11px] text-sub tabular-nums">
             {summary.kpis.expensesCount} gastos registrados (excluye anulados)
           </div>
         </div>
 
-        <div className="bg-gradient-to-br from-apricot-soft via-card to-lilac border border-apricot rounded-2xl p-4 space-y-2 shadow-soft">
-          <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.2em] text-plum">
+        <div className="bg-gradient-to-br from-lilac via-card to-emerald-50/70 border border-plum/30 rounded-2xl p-4 space-y-2 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float">
+          <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.2em] text-plum font-medium">
             <span>Ganancia Neta Real</span>
             <DollarSign className="w-4 h-4 text-plum" />
           </div>
-          <div className="font-display text-3xl font-normal text-ink">
+          <div className="font-display text-3xl font-normal text-ink tabular-nums">
             {formatSoles(summary.kpis.netProfitCents)}
           </div>
           <div className="text-[11px] text-sub">
@@ -335,12 +335,12 @@ export function DashboardClient({
           <div className="p-3.5 rounded-xl bg-paper border border-plum/30 space-y-1">
             <div className="flex items-center gap-2 text-xs text-plum-soft">
               <CreditCard className="w-4 h-4 text-plum" />
-              <span>Recargo Tarjeta (+3%)</span>
+              <span>Recargo Tarjeta</span>
             </div>
-            <div className="text-lg font-medium text-plum-soft">
+            <div className="text-lg font-medium text-plum-soft tabular-nums">
               {formatSoles(summary.paymentBreakdown.tarjetaSurchargeCents)}
             </div>
-            <div className="text-[11px] text-mute">
+            <div className="text-[11px] text-mute tabular-nums">
               Total voucher POS: {formatSoles(summary.paymentBreakdown.tarjetaTotalCents)}
             </div>
           </div>

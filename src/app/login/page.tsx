@@ -112,7 +112,7 @@ export default function LoginPage() {
                     autoComplete="username"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="admin o recepcion"
+                    placeholder="Ingresa tu usuario"
                     className="w-full pl-10 pr-4 py-3 rounded-xl bg-paper border border-line focus:border-plum focus:bg-card focus:ring-4 focus:ring-plum/10 text-sm text-ink outline-none transition"
                   />
                 </div>
@@ -156,7 +156,7 @@ export default function LoginPage() {
                 ) : (
                   <>
                     <span>Ingresar al panel</span>
-                    <ArrowRight strokeWidth={1.5} className="w-4 h-4 transition group-hover:translate-x-0.5" />
+                    <ArrowRight strokeWidth={1.5} className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-1" />
                   </>
                 )}
               </button>

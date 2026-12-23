@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { Check, CheckCircle2, Copy, Link2, ShieldAlert } from "lucide-react";
 import { api } from "@/lib/crm/api-client";
 
 interface Config {
@@ -26,6 +27,7 @@ export default function ConfiguracionPage() {
   const [config, setConfig] = useState<Config | null>(null);
   const [webhookUrl, setWebhookUrl] = useState("");
   const [message, setMessage] = useState("");
+  const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const apply = (c: Config | null) => {
@@ -54,46 +56,115 @@ export default function ConfiguracionPage() {
     }
   };
 
+  const copyWebhook = async () => {
+    if (!webhookUrl) return;
+    try {
+      await navigator.clipboard.writeText(webhookUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Fallback silencioso
+    }
+  };
+
   return (
-    <div className="space-y-4 max-w-xl">
-      <h1 className="font-display text-3xl text-ink">Conexión de WhatsApp</h1>
-      <div className="text-xs text-body">
-        {config
-          ? `Conectado: ${config.verified_name ?? ""} ${config.display_phone_number ?? ""}${
-              config.registered_at ? "" : " (número sin registrar con PIN)"
-            }`
-          : "Sin configurar."}
+    <div className="space-y-5">
+      <div>
+        <div className="eyebrow">CRM WhatsApp · Solo Admin</div>
+        <h1 className="font-display text-3xl text-ink">Conexión de WhatsApp</h1>
       </div>
-      <div className="text-xs text-sub">
-        URL del webhook para Meta (suscribe el campo <b>messages</b>):
-        <code className="block break-all text-ink">{webhookUrl}</code>
-      </div>
-      {message && <div className="text-xs text-plum">{message}</div>}
-      <form onSubmit={save} className="bg-card border border-line rounded-2xl p-5 space-y-3">
-        {FIELDS.map(([key, label, type]) => (
-          <label key={key} className="block text-xs text-sub">
-            {label}
-            <input
-              type={type}
-              autoComplete="off"
-              className="mt-1 w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
-              placeholder={
-                config && (key === "access_token" || key === "verify_token")
-                  ? "Guardado. Déjalo vacío para conservarlo"
-                  : ""
-              }
-              value={form[key]}
-              onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-            />
-          </label>
-        ))}
-        <button
-          disabled={busy}
-          className="px-4 py-2 rounded-xl bg-plum text-paper text-xs cursor-pointer disabled:opacity-50"
+
+      {message && (
+        <div className="p-3 rounded-xl bg-lilac border border-plum/30 text-xs text-plum">
+          {message}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
+        <form
+          onSubmit={save}
+          className="lg:col-span-3 bg-card border border-line rounded-2xl p-6 space-y-4 shadow-soft"
         >
-          Guardar y verificar
-        </button>
-      </form>
+          <div className="eyebrow">Credenciales Meta Cloud API</div>
+          {FIELDS.map(([key, label, type]) => (
+            <label key={key} className="block text-xs text-sub">
+              {label}
+              <input
+                type={type}
+                autoComplete="off"
+                className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-paper border border-line text-xs text-ink"
+                placeholder={
+                  config && (key === "access_token" || key === "verify_token")
+                    ? "Guardado y cifrado (AES-256-GCM). Déjalo vacío para conservarlo"
+                    : ""
+                }
+                value={form[key]}
+                onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+              />
+            </label>
+          ))}
+          <button
+            disabled={busy}
+            className="px-5 py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs cursor-pointer disabled:opacity-50"
+          >
+            {busy ? "Verificando..." : "Guardar y verificar"}
+          </button>
+        </form>
+
+        <div className="lg:col-span-2 space-y-4">
+          <div className="bg-card border border-line rounded-2xl p-5 space-y-3 shadow-soft">
+            <div className="eyebrow">Estado de la línea</div>
+            {config ? (
+              <div className="space-y-2">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 text-xs font-medium">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Conectado
+                </div>
+                <div className="text-sm font-medium text-ink">{config.verified_name || "Cuenta WhatsApp"}</div>
+                <div className="text-xs text-sub tabular-nums">{config.display_phone_number || "Sin número visible"}</div>
+                {!config.registered_at && (
+                  <div className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 flex items-center gap-1.5">
+                    <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                    Número aún sin registrar con PIN de 6 dígitos.
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="text-xs text-sub">Aún no hay una línea de WhatsApp configurada.</div>
+            )}
+          </div>
+
+          <div className="bg-card border border-line rounded-2xl p-5 space-y-3 shadow-soft">
+            <div className="eyebrow flex items-center gap-1.5">
+              <Link2 className="w-3.5 h-3.5 text-plum" />
+              URL del Webhook para Meta
+            </div>
+            <p className="text-xs text-sub">
+              Copia esta URL en Meta Developers y suscribe el campo <strong className="text-ink">messages</strong>.
+            </p>
+            <code className="block break-all text-[11px] font-mono bg-paper border border-line rounded-xl p-3 text-ink">
+              {webhookUrl}
+            </code>
+            <button
+              type="button"
+              onClick={copyWebhook}
+              className="w-full py-2 px-3.5 rounded-xl border border-line hover:bg-lilac hover:text-plum text-xs font-medium text-body flex items-center justify-center gap-1.5 transition cursor-pointer"
+            >
+              {copied ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  <span className="text-emerald-700">¡URL copiada!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copiar URL del webhook</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

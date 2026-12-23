@@ -359,21 +359,55 @@ export default function AgendaPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <div className="flex items-center gap-2 bg-card border border-line rounded-xl px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center rounded-xl bg-card border border-line p-1 shadow-soft">
+            <button
+              type="button"
+              onClick={() => {
+                const d = new Date(`${selectedDate}T12:00:00Z`);
+                d.setUTCDate(d.getUTCDate() - 1);
+                setSelectedDate(d.toISOString().slice(0, 10));
+              }}
+              aria-label="Día anterior"
+              className="px-2.5 py-1 rounded-lg text-xs text-body hover:bg-lilac hover:text-plum cursor-pointer"
+            >
+              ←
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedDate(getLimaNow().dateStr)}
+              className="px-2.5 py-1 rounded-lg text-xs font-medium text-plum hover:bg-lilac cursor-pointer"
+            >
+              Hoy
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const d = new Date(`${selectedDate}T12:00:00Z`);
+                d.setUTCDate(d.getUTCDate() + 1);
+                setSelectedDate(d.toISOString().slice(0, 10));
+              }}
+              aria-label="Día siguiente"
+              className="px-2.5 py-1 rounded-lg text-xs text-body hover:bg-lilac hover:text-plum cursor-pointer"
+            >
+              →
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 bg-card border border-line rounded-xl px-3 py-2 shadow-soft">
             <Calendar className="w-4 h-4 text-plum" />
             <input
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="bg-transparent text-xs text-ink outline-none"
+              className="bg-transparent text-xs text-ink outline-none tabular-nums"
             />
           </div>
 
           <button
             type="button"
             onClick={() => setShowNewModal(true)}
-            className="px-4 py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs flex items-center gap-1.5 cursor-pointer shadow-soft"
           >
             <Plus className="w-4 h-4" />
             <span>Nueva Cita</span>
@@ -400,8 +434,24 @@ export default function AgendaPage() {
       {loading ? (
         <div className="p-8 text-center text-xs text-sub">Cargando agenda...</div>
       ) : appointments.length === 0 ? (
-        <div className="p-10 text-center rounded-2xl bg-card/60 border border-dashed border-line text-sm text-sub shadow-soft">
-          No hay citas registradas para el {selectedDate}.
+        <div className="p-12 text-center rounded-2xl bg-card border border-dashed border-line shadow-soft flex flex-col items-center justify-center gap-3">
+          <div className="w-11 h-11 rounded-full bg-lilac text-plum flex items-center justify-center">
+            <Calendar className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <div className="font-display text-xl text-ink">Sin citas para el {selectedDate}</div>
+            <p className="text-xs text-sub max-w-sm">
+              Registra una cita por WhatsApp o una atención sin cita (walk-in) con asignación automática de especialista.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowNewModal(true)}
+            className="mt-1 px-4 py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            Agendar primera cita
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4">

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { KeyRound, X } from "lucide-react";
+import { Eye, EyeOff, KeyRound, X } from "lucide-react";
 
 export function ChangePasswordModal({
   open,
@@ -13,6 +13,7 @@ export function ChangePasswordModal({
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPasswords, setShowPasswords] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
@@ -101,7 +102,7 @@ export function ChangePasswordModal({
             </label>
             <input
               id="cp-current"
-              type="password"
+              type={showPasswords ? "text" : "password"}
               required
               autoComplete="current-password"
               value={currentPassword}
@@ -116,7 +117,7 @@ export function ChangePasswordModal({
             </label>
             <input
               id="cp-new"
-              type="password"
+              type={showPasswords ? "text" : "password"}
               required
               minLength={10}
               maxLength={128}
@@ -133,7 +134,7 @@ export function ChangePasswordModal({
             </label>
             <input
               id="cp-confirm"
-              type="password"
+              type={showPasswords ? "text" : "password"}
               required
               minLength={10}
               maxLength={128}
@@ -143,6 +144,15 @@ export function ChangePasswordModal({
               className="w-full rounded-xl border border-line bg-paper px-3.5 py-2.5 text-sm text-ink"
             />
           </div>
+
+          <button
+            type="button"
+            onClick={() => setShowPasswords((v) => !v)}
+            className="inline-flex items-center gap-1.5 text-xs text-sub hover:text-plum cursor-pointer"
+          >
+            {showPasswords ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+            <span>{showPasswords ? "Ocultar contraseñas" : "Mostrar contraseñas"}</span>
+          </button>
 
           {feedback && (
             <div

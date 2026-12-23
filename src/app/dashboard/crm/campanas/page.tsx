@@ -717,29 +717,38 @@ export default function CampanasPage() {
                 </div>
               )}
 
-              <button
-                type="submit"
-                disabled={
-                  Boolean(sendingState) ||
-                  !selectedTemplate ||
-                  !campaignName.trim() ||
-                  !audience ||
-                  audience.eligible === 0
-                }
-                className={`${BUTTON} flex items-center gap-2`}
-              >
-                <Send className="w-3.5 h-3.5" />
-                {sendingState ? "Enviando..." : "Lanzar campaña ahora"}
-              </button>
+              <div className="space-y-1.5">
+                <button
+                  type="submit"
+                  disabled={
+                    Boolean(sendingState) ||
+                    !selectedTemplate ||
+                    !campaignName.trim() ||
+                    !audience ||
+                    audience.eligible === 0
+                  }
+                  className={`${BUTTON} flex items-center gap-2`}
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  {sendingState ? "Enviando..." : "Lanzar campaña ahora"}
+                </button>
+                {!sendingState && (!campaignName.trim() || !audience || audience.eligible === 0) && (
+                  <p className="text-[11px] text-sub">
+                    {!campaignName.trim()
+                      ? "Completa el nombre de la campaña para habilitar el envío."
+                      : "Selecciona un público con al menos 1 contacto elegible."}
+                  </p>
+                )}
+              </div>
             </form>
 
             {/* Vista previa estilo burbuja de WhatsApp */}
-            <aside className="rounded-2xl bg-paper border border-line p-4 space-y-2">
-              <div className="eyebrow flex items-center gap-1.5">
+            <aside className="rounded-2xl bg-emerald-50/60 border border-emerald-200/70 p-4 space-y-2.5">
+              <div className="eyebrow flex items-center gap-1.5 text-emerald-800">
                 <Sparkles className="w-3 h-3" /> Vista previa WhatsApp
               </div>
               {selectedTemplate && (
-                <div className="rounded-2xl bg-card border border-line overflow-hidden shadow-soft text-xs">
+                <div className="rounded-2xl rounded-tl-sm bg-card border border-line overflow-hidden shadow-soft text-xs">
                   {selectedTemplate.headerType === "IMAGE" && (
                     <div className="bg-lilac/50 h-40 flex items-center justify-center overflow-hidden">
                       {headerPreviewUrl ? (
@@ -761,9 +770,14 @@ export default function CampanasPage() {
                       <div className="font-semibold text-ink">{selectedTemplate.headerText}</div>
                     )}
                     <div className="whitespace-pre-wrap break-words text-ink">{previewText}</div>
-                    {selectedTemplate.footerText && (
-                      <div className="text-[10px] text-mute pt-1">{selectedTemplate.footerText}</div>
-                    )}
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="text-[10px] text-mute">
+                        {selectedTemplate.footerText || ""}
+                      </span>
+                      <span className="text-[10px] text-emerald-700 tabular-nums shrink-0">
+                        12:00 ✓✓
+                      </span>
+                    </div>
                   </div>
                   {selectedTemplate.buttons.length > 0 && (
                     <div className="border-t border-line divide-y divide-line">

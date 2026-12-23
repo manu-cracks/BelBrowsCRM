@@ -255,8 +255,14 @@ export default function ArchivosCrmPage() {
       )}
 
       {!loading && !error && filteredGroups.length === 0 && (
-        <div className="bg-card border border-line rounded-2xl p-6 text-xs text-sub shadow-soft">
-          No hay archivos multimedia almacenados con estos filtros.
+        <div className="bg-card border border-dashed border-line rounded-2xl py-12 px-6 text-center shadow-soft space-y-2">
+          <div className="w-10 h-10 rounded-full bg-lilac text-plum mx-auto flex items-center justify-center">
+            {renderIcon(typeFilter === "all" ? "image" : typeFilter)}
+          </div>
+          <div className="text-sm font-medium text-ink">Sin archivos multimedia con estos filtros</div>
+          <p className="text-xs text-sub max-w-md mx-auto">
+            Las fotos, audios, videos y PDFs que envíes o recibas en la Bandeja de WhatsApp aparecerán agrupados aquí para gestionar tu espacio en R2.
+          </p>
         </div>
       )}
 

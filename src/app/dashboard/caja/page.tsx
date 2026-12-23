@@ -170,44 +170,56 @@ export default function CajaPage() {
             <Plus className="w-4 h-4 text-plum" />
             Registrar Egreso del Día
           </h2>
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
-          >
-            <option value="Insumos Urgentes">Insumos Urgentes</option>
-            <option value="Almuerzos Personal">Almuerzos Personal</option>
-            <option value="Servicios Básicos">Servicios Básicos</option>
-            <option value="Mantenimiento">Mantenimiento</option>
-            <option value="Otros">Otros</option>
-          </select>
-          <input
-            type="text"
-            required
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Descripción del gasto"
-            className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="number"
-              min="0.5"
-              step="0.1"
-              required
-              value={amountSoles}
-              onChange={(e) => setAmountSoles(e.target.value)}
-              placeholder="Monto S/"
-              className="px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
-            />
+          <div>
+            <label className="text-[11px] text-sub block mb-1">Categoría</label>
             <select
-              value={paymentMethod}
-              onChange={(e) => setPaymentMethod(e.target.value as ExpensePaymentMethod)}
-              className="px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
             >
-              <option value="efectivo">Efectivo</option>
-              <option value="yape">Yape</option>
+              <option value="Insumos Urgentes">Insumos Urgentes</option>
+              <option value="Almuerzos Personal">Almuerzos Personal</option>
+              <option value="Servicios Básicos">Servicios Básicos</option>
+              <option value="Mantenimiento">Mantenimiento</option>
+              <option value="Otros">Otros</option>
             </select>
+          </div>
+          <div>
+            <label className="text-[11px] text-sub block mb-1">Descripción del gasto</label>
+            <input
+              type="text"
+              required
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Ej. Compra de algodón y acetona"
+              className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label className="text-[11px] text-sub block mb-1">Monto (S/)</label>
+              <input
+                type="number"
+                min="0.5"
+                step="0.1"
+                required
+                value={amountSoles}
+                onChange={(e) => setAmountSoles(e.target.value)}
+                placeholder="0.00"
+                className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] text-sub block mb-1">Método de pago</label>
+              <select
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value as ExpensePaymentMethod)}
+                className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+              >
+                <option value="efectivo">Efectivo</option>
+                <option value="yape">Yape</option>
+              </select>
+            </div>
           </div>
           <button
             type="submit"
@@ -223,7 +235,16 @@ export default function CajaPage() {
             Historial de Egresos ({expenses.length})
           </h2>
           <div className="space-y-2">
-            {expenses.map((exp) => (
+            {expenses.length === 0 ? (
+              <div className="flex flex-col items-center justify-center text-center py-12 px-4 rounded-xl bg-paper/60 border border-dashed border-line gap-2">
+                <TrendingDown className="w-6 h-6 text-sub" />
+                <div className="text-sm font-medium text-ink">Sin egresos en este período</div>
+                <p className="text-xs text-sub max-w-xs">
+                  Los gastos operativos que registres en efectivo o Yape aparecerán listados aquí.
+                </p>
+              </div>
+            ) : (
+              expenses.map((exp) => (
               <div
                 key={exp.id}
                 className={`p-3.5 rounded-xl bg-paper border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
@@ -256,14 +277,20 @@ export default function CajaPage() {
                       </span>
                     )}
                   </div>
-                  <div className="font-medium text-ink">{exp.description}</div>
+                  <div className={`font-medium text-ink ${exp.status === "ANULADO" ? "line-through text-sub" : ""}`}>
+                    {exp.description}
+                  </div>
                   {exp.void_reason && (
                     <div className="text-[11px] text-rose-700">Motivo anulación: {exp.void_reason}</div>
                   )}
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span className="font-medium text-rose-600 text-sm">
+                  <span
+                    className={`font-medium text-sm tabular-nums ${
+                      exp.status === "ANULADO" ? "line-through text-sub" : "text-rose-600"
+                    }`}
+                  >
                     {formatSoles(exp.amount_cents)}
                   </span>
                   {exp.status === "ACTIVO" && (
@@ -282,7 +309,8 @@ export default function CajaPage() {
                   )}
                 </div>
               </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       </div>

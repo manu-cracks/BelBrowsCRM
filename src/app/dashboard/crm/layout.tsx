@@ -15,15 +15,18 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   return (
     <div className="space-y-5">
-      <nav className="flex gap-2 overflow-x-auto">
+      <nav
+        aria-label="Secciones del CRM"
+        className="inline-flex flex-wrap gap-1.5 p-1.5 rounded-2xl bg-card border border-line shadow-soft max-w-full overflow-x-auto"
+      >
         {TABS.map(([href, label]) => (
           <Link
             key={href}
             href={href}
-            className={`px-4 py-2 rounded-xl text-xs border ${
+            className={`px-4 py-2 rounded-xl text-xs font-medium transition-all duration-150 whitespace-nowrap ${
               pathname === href
-                ? "bg-plum text-paper border-plum"
-                : "border-line text-body hover:bg-lilac"
+                ? "bg-plum text-paper shadow-soft"
+                : "text-body hover:bg-lilac hover:text-plum"
             }`}
           >
             {label}

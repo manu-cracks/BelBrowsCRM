@@ -156,25 +156,29 @@ export function AppShell({
           </div>
         </div>
       </div>
-      <button
-        type="button"
-        onClick={() => {
-          setDrawerOpen(false);
-          setPasswordModalOpen(true);
-        }}
-        className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl border border-line text-sub hover:text-plum hover:border-line-strong hover:bg-lilac/50 text-[11px] uppercase tracking-[0.18em] transition cursor-pointer"
-      >
-        <KeyRound strokeWidth={1.5} className="w-4 h-4" />
-        <span>Cambiar contraseña</span>
-      </button>
-      <button
-        type="button"
-        onClick={handleLogout}
-        className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl border border-line text-sub hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 text-[11px] uppercase tracking-[0.18em] transition cursor-pointer"
-      >
-        <LogOut strokeWidth={1.5} className="w-4 h-4" />
-        <span>Cerrar sesión</span>
-      </button>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setDrawerOpen(false);
+            setPasswordModalOpen(true);
+          }}
+          title="Cambiar contraseña"
+          className="flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl border border-line text-sub hover:text-plum hover:border-line-strong hover:bg-lilac/50 text-[10px] uppercase tracking-[0.14em] transition cursor-pointer"
+        >
+          <KeyRound strokeWidth={1.5} className="w-3.5 h-3.5 shrink-0" />
+          <span>Clave</span>
+        </button>
+        <button
+          type="button"
+          onClick={handleLogout}
+          title="Cerrar sesión"
+          className="flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl border border-line text-sub hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 text-[10px] uppercase tracking-[0.14em] transition cursor-pointer"
+        >
+          <LogOut strokeWidth={1.5} className="w-3.5 h-3.5 shrink-0" />
+          <span>Salir</span>
+        </button>
+      </div>
     </div>
   );
 

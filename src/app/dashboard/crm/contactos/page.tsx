@@ -203,37 +203,55 @@ export default function ContactosPage() {
           </select>
         </div>
 
-        {contacts.map((c) => (
-          <div
-            key={c.id}
-            className="w-full p-2.5 rounded-xl bg-paper border border-line hover:border-line-strong flex flex-wrap items-center justify-between gap-2 text-xs"
-          >
-            <button
-              type="button"
-              onClick={() => open(c)}
-              className="flex-1 min-w-0 text-left px-1 py-1 flex flex-wrap items-center justify-between gap-2 cursor-pointer"
+        {contacts.map((c) => {
+          const initials = (c.name || c.phone || "?")
+            .trim()
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((p) => p[0]?.toUpperCase() || "")
+            .join("");
+          return (
+            <div
+              key={c.id}
+              className="w-full p-3 rounded-xl bg-paper border border-line hover:border-line-strong transition flex flex-wrap items-center justify-between gap-3 text-xs"
             >
-              <span>
-                <span className="font-medium text-ink">{c.name || "Sin nombre"}</span>
-                <span className="text-sub ml-2 tabular-nums">+{c.phone}</span>
-              </span>
-              <span className="flex flex-wrap gap-1">
-                {c.tags.map((t) => (
-                  <span key={t.id} className="px-2 py-0.5 rounded bg-lilac text-plum">
-                    {t.name}
+              <button
+                type="button"
+                onClick={() => open(c)}
+                className="flex-1 min-w-0 text-left flex items-center justify-between gap-3 cursor-pointer"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-full bg-lilac border border-line-strong flex items-center justify-center font-display text-plum text-xs shrink-0">
+                    {initials}
                   </span>
-                ))}
-              </span>
-            </button>
-            <Link
-              href={`/dashboard/crm/bandeja?contact=${c.id}`}
-              className="px-2.5 py-1.5 rounded-lg border border-line hover:bg-lilac text-plum flex items-center gap-1 shrink-0"
-            >
-              <MessageCircle className="w-3.5 h-3.5" /> Abrir chat
-            </Link>
+                  <span className="min-w-0">
+                    <span className="block font-medium text-ink truncate">{c.name || "Sin nombre"}</span>
+                    <span className="block text-[11px] text-sub tabular-nums">+{c.phone}</span>
+                  </span>
+                </span>
+                <span className="flex flex-wrap gap-1 justify-end">
+                  {c.tags.map((t) => (
+                    <span key={t.id} className="px-2 py-0.5 rounded-full bg-lilac text-plum text-[11px]">
+                      {t.name}
+                    </span>
+                  ))}
+                </span>
+              </button>
+              <Link
+                href={`/dashboard/crm/bandeja?contact=${c.id}`}
+                className="px-3 py-1.5 rounded-xl border border-line bg-card hover:bg-lilac text-plum flex items-center gap-1.5 shrink-0 transition"
+              >
+                <MessageCircle className="w-3.5 h-3.5" /> Abrir chat
+              </Link>
+            </div>
+          );
+        })}
+        {contacts.length === 0 && (
+          <div className="py-10 text-center rounded-xl bg-paper/60 border border-dashed border-line space-y-1.5">
+            <div className="text-sm font-medium text-ink">No se encontraron contactos</div>
+            <p className="text-xs text-sub">Prueba con otro término de búsqueda o crea un contacto nuevo.</p>
           </div>
-        ))}
-        {contacts.length === 0 && <div className="text-xs text-mute">No hay contactos.</div>}
+        )}
 
         {pages > 1 && (
           <div className="flex items-center justify-center gap-3 text-xs">
@@ -252,17 +270,23 @@ export default function ContactosPage() {
 
       {canManage && (
         <div className="bg-card border border-line rounded-2xl p-5 space-y-3 shadow-soft">
-          <h2 className="eyebrow">Etiquetas</h2>
-          <div className="flex flex-wrap gap-2">
-            {tags.map((t) => (
-              <span key={t.id} className="flex items-center gap-1.5 px-2 py-1 rounded bg-lilac text-plum text-xs">
-                {t.name}
-                <button type="button" aria-label={`Eliminar ${t.name}`} onClick={() => removeTag(t)}>
-                  <X className="w-3 h-3" />
-                </button>
-              </span>
-            ))}
-          </div>
+          <h2 className="eyebrow">Etiquetas ({tags.length})</h2>
+          {tags.length === 0 ? (
+            <p className="text-xs text-sub">
+              Crea etiquetas (ej. <em>VIP</em>, <em>Micropigmentación</em>, <em>Retoque</em>) para segmentar campañas de WhatsApp.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {tags.map((t) => (
+                <span key={t.id} className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-lilac text-plum text-xs">
+                  {t.name}
+                  <button type="button" aria-label={`Eliminar ${t.name}`} onClick={() => removeTag(t)} className="cursor-pointer">
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
           <form onSubmit={addTag} className="flex gap-2 max-w-sm">
             <input
               className={INPUT}

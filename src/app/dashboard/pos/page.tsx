@@ -347,8 +347,10 @@ export default function PosPage() {
             <AlertTriangle className="w-5 h-5 text-plum shrink-0" />
             <div>
               <strong>Alerta Anti-Olvido:</strong> Hay{" "}
-              <strong className="text-ink">{shoppingList.length} productos</strong> en stock mínimo
-              pendientes de compra.
+              <strong className="text-ink">
+                {shoppingList.length} {shoppingList.length === 1 ? "producto" : "productos"}
+              </strong>{" "}
+              en stock mínimo {shoppingList.length === 1 ? "pendiente" : "pendientes"} de compra.
             </div>
           </div>
           <button
@@ -737,52 +739,64 @@ export default function PosPage() {
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-line text-sub">
-                <th className="py-2">Producto</th>
-                <th className="py-2">Código Barras</th>
-                <th className="py-2">Uso</th>
-                <th className="py-2 text-right">Stock</th>
-                <th className="py-2 text-right">Mín</th>
-                <th className="py-2 text-center">Lista Compras</th>
-                <th className="py-2 text-right">Acciones</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Producto</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Código Barras</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Uso</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Stock</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Mín</th>
+                <th className="py-2.5 px-3 text-center whitespace-nowrap">Lista Compras</th>
+                <th className="py-2.5 pl-3 text-right whitespace-nowrap">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {filteredProducts.map((p) => (
-                <tr key={p.id}>
-                  <td className="py-2.5 font-medium text-ink">{p.name}</td>
-                  <td className="py-2.5 font-mono text-sub">{p.barcode || "—"}</td>
-                  <td className="py-2.5 text-body">{p.use_type}</td>
-                  <td className="py-2.5 text-right font-medium text-ink">{p.stock}</td>
-                  <td className="py-2.5 text-right text-sub">{p.min_stock}</td>
-                  <td className="py-2.5 text-center">
-                    {p.in_shopping_list === 1 ? (
-                      <span className="px-2 py-0.5 rounded bg-plum/20 text-plum-soft font-medium">
-                        COMPRAR
+              {filteredProducts.map((p) => {
+                const useMeta: Record<string, { label: string; cls: string }> = {
+                  venta: { label: "Venta", cls: "bg-emerald-500/15 text-emerald-700" },
+                  mixto: { label: "Mixto", cls: "bg-lilac text-plum" },
+                  consumo_interno: { label: "Consumo interno", cls: "bg-sky-500/15 text-sky-700" },
+                };
+                const useBadge = useMeta[p.use_type] ?? { label: p.use_type, cls: "bg-line text-body" };
+                return (
+                  <tr key={p.id} className="hover:bg-paper/70 transition-colors">
+                    <td className="py-2.5 pr-3 font-medium text-ink">{p.name}</td>
+                    <td className="py-2.5 px-3 font-mono text-sub whitespace-nowrap">{p.barcode || "—"}</td>
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${useBadge.cls}`}>
+                        {useBadge.label}
                       </span>
-                    ) : (
-                      <span className="text-emerald-600">OK</span>
-                    )}
-                  </td>
-                  <td className="py-2.5 text-right space-x-2">
-                    <button
-                      type="button"
-                      onClick={() => setStockProd(p)}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 font-medium cursor-pointer"
-                    >
-                      + Ingresar Stock
-                    </button>
-                    {p.use_type !== "venta" && (
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-medium text-ink tabular-nums">{p.stock}</td>
+                    <td className="py-2.5 px-3 text-right text-sub tabular-nums">{p.min_stock}</td>
+                    <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                      {p.in_shopping_list === 1 ? (
+                        <span className="px-2 py-0.5 rounded bg-plum/20 text-plum font-medium">
+                          COMPRAR
+                        </span>
+                      ) : (
+                        <span className="text-emerald-600 font-medium">OK</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 pl-3 text-right space-x-2 whitespace-nowrap">
                       <button
                         type="button"
-                        onClick={() => setConsumptionProd(p)}
-                        className="px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-700 font-medium cursor-pointer"
+                        onClick={() => setStockProd(p)}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 font-medium cursor-pointer"
                       >
-                        Consumo Interno
+                        + Ingresar Stock
                       </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                      {p.use_type !== "venta" && (
+                        <button
+                          type="button"
+                          onClick={() => setConsumptionProd(p)}
+                          className="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 font-medium cursor-pointer"
+                        >
+                          Consumo Interno
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -797,27 +811,45 @@ export default function PosPage() {
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-line text-sub">
-                <th className="py-2">Fecha</th>
-                <th className="py-2">Tipo</th>
-                <th className="py-2">Producto</th>
-                <th className="py-2 text-right">Cant.</th>
-                <th className="py-2">Área / Especialista</th>
-                <th className="py-2">Notas</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Fecha</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Tipo</th>
+                <th className="py-2.5 px-3">Producto</th>
+                <th className="py-2.5 px-4 text-right whitespace-nowrap">Cant.</th>
+                <th className="py-2.5 px-4 whitespace-nowrap">Área / Especialista</th>
+                <th className="py-2.5 pl-3">Notas</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {movements.map((m) => (
-                <tr key={m.id}>
-                  <td className="py-2 text-sub">{m.created_at.slice(0, 16).replace("T", " ")}</td>
-                  <td className="py-2 font-medium text-plum-soft">{m.movement_type}</td>
-                  <td className="py-2 text-ink">{m.product_name}</td>
-                  <td className="py-2 text-right font-medium text-ink">{m.quantity}</td>
-                  <td className="py-2 text-body">
-                    {m.area_destination} {m.specialist_name ? `(${m.specialist_name})` : ""}
+              {movements.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center">
+                    <div className="flex flex-col items-center justify-center gap-2">
+                      <Boxes className="w-6 h-6 text-sub" />
+                      <div className="text-sm font-medium text-ink">Sin movimientos de Kárdex aún</div>
+                      <p className="text-xs text-sub">
+                        Aquí aparecerán automáticamente las ventas POS, ingresos de mercadería y retiros de cabina.
+                      </p>
+                    </div>
                   </td>
-                  <td className="py-2 text-sub">{m.notes}</td>
                 </tr>
-              ))}
+              ) : (
+                movements.map((m) => (
+                  <tr key={m.id} className="hover:bg-paper/70 transition-colors">
+                    <td className="py-2.5 pr-3 text-sub tabular-nums whitespace-nowrap">
+                      {m.created_at.slice(0, 16).replace("T", " ")}
+                    </td>
+                    <td className="py-2.5 px-3 font-medium text-plum whitespace-nowrap">{m.movement_type}</td>
+                    <td className="py-2.5 px-3 text-ink font-medium">{m.product_name}</td>
+                    <td className="py-2.5 px-4 text-right font-medium text-ink tabular-nums whitespace-nowrap">
+                      {m.quantity}
+                    </td>
+                    <td className="py-2.5 px-4 text-body whitespace-nowrap">
+                      {m.area_destination} {m.specialist_name ? `(${m.specialist_name})` : ""}
+                    </td>
+                    <td className="py-2.5 pl-3 text-sub">{m.notes}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

@@ -1170,49 +1170,64 @@ function BandejaContent() {
               </li>
             )}
 
-            {conversations.map((c) => (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  onClick={() => selectConversation(c.id, c)}
-                  className={`w-full text-left p-3 border-b border-line cursor-pointer ${
-                    c.id === selected ? "bg-lilac" : "hover:bg-paper"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 text-sm text-ink">
-                    <span className="truncate font-medium">{c.name || `+${c.phone}`}</span>
-                    <span className="flex items-center gap-1 shrink-0">
-                      {!c.is_saved && (
-                        <span className="px-1.5 py-0.5 rounded-full bg-apricot-soft text-ink text-[10px] font-medium">
-                          Nuevo
-                        </span>
-                      )}
-                      {c.unread_count > 0 && (
-                        <span className="px-2 rounded-full bg-plum text-paper text-[10px] leading-5">
-                          {c.unread_count}
-                        </span>
-                      )}
+            {conversations.map((c) => {
+              const avatarInitials = (c.name || c.phone || "?")
+                .trim()
+                .split(/\s+/)
+                .slice(0, 2)
+                .map((p) => p[0]?.toUpperCase() || "")
+                .join("");
+              return (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    onClick={() => selectConversation(c.id, c)}
+                    className={`w-full text-left p-3 border-b border-line transition-colors cursor-pointer flex items-start gap-2.5 ${
+                      c.id === selected ? "bg-lilac" : "hover:bg-paper"
+                    }`}
+                  >
+                    <span className="w-9 h-9 rounded-full bg-lilac border border-line-strong flex items-center justify-center font-display text-plum text-xs shrink-0 mt-0.5">
+                      {avatarInitials}
                     </span>
-                  </div>
-                  <div className="truncate text-xs text-sub mt-0.5">
-                    {c.last_message_text || "Sin mensajes aún"}
-                  </div>
-                  {c.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1 mt-1">
-                      {c.tags.slice(0, 3).map((t) => (
-                        <span
-                          key={t.id}
-                          className="px-1.5 py-0.5 rounded bg-lilac text-plum text-[10px]"
-                        >
-                          {t.name}
+                    <span className="flex-1 min-w-0">
+                      <span className="flex items-center justify-between gap-2 text-sm text-ink">
+                        <span className="truncate font-medium">{c.name || `+${c.phone}`}</span>
+                        <span className="flex items-center gap-1 shrink-0">
+                          {!c.is_saved && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-apricot-soft text-ink text-[10px] font-medium">
+                              Nuevo
+                            </span>
+                          )}
+                          {c.unread_count > 0 && (
+                            <span className="px-2 rounded-full bg-plum text-paper text-[10px] leading-5 tabular-nums">
+                              {c.unread_count}
+                            </span>
+                          )}
                         </span>
-                      ))}
-                    </div>
-                  )}
-                  <div className="text-[10px] text-mute mt-1">{time(c.last_message_at)}</div>
-                </button>
-              </li>
-            ))}
+                      </span>
+                      <span className="block truncate text-xs text-sub mt-0.5">
+                        {c.last_message_text || "Sin mensajes aún"}
+                      </span>
+                      {c.tags.length > 0 && (
+                        <span className="flex flex-wrap gap-1 mt-1">
+                          {c.tags.slice(0, 3).map((t) => (
+                            <span
+                              key={t.id}
+                              className="px-1.5 py-0.5 rounded bg-lilac text-plum text-[10px]"
+                            >
+                              {t.name}
+                            </span>
+                          ))}
+                        </span>
+                      )}
+                      <span className="block text-[10px] text-mute mt-1 tabular-nums">
+                        {time(c.last_message_at)}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
 
             {hasMoreConversations && (
               <li className="p-3">

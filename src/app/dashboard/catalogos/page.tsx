@@ -356,56 +356,73 @@ export default function CatalogosPage() {
                 </select>
               </div>
 
-              <input
-                type="text"
-                required
-                value={srvName}
-                onChange={(e) => setSrvName(e.target.value)}
-                placeholder="Nombre del servicio"
-                className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
-              />
-
-              <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-xs text-sub block mb-1">Nombre del servicio</label>
                 <input
-                  type="number"
-                  min="0"
-                  step="0.5"
+                  type="text"
                   required
-                  value={srvPrice}
-                  onChange={(e) => setSrvPrice(e.target.value)}
-                  placeholder="Precio S/"
-                  className="px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
-                />
-                <input
-                  type="number"
-                  min="5"
-                  step="5"
-                  required
-                  value={srvDuration}
-                  onChange={(e) => setSrvDuration(e.target.value)}
-                  placeholder="Duración (min)"
-                  className="px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                  value={srvName}
+                  onChange={(e) => setSrvName(e.target.value)}
+                  placeholder="Ej. Extensiones Clásicas Pelo a Pelo"
+                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
                 />
               </div>
 
-              {selectedCategory?.business_unit !== "micropigmentacion" && (
-                <div className="grid grid-cols-2 gap-2">
-                  <select
-                    value={srvCommType}
-                    onChange={(e) => setSrvCommType(e.target.value as "percent" | "fixed")}
-                    className="px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
-                  >
-                    <option value="percent">% Comisión</option>
-                    <option value="fixed">Monto Fijo S/</option>
-                  </select>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-xs text-sub block mb-1">Precio (S/)</label>
                   <input
                     type="number"
                     min="0"
-                    value={srvCommVal}
-                    onChange={(e) => setSrvCommVal(e.target.value)}
-                    placeholder="Valor comisión"
-                    className="px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                    step="0.5"
+                    required
+                    value={srvPrice}
+                    onChange={(e) => setSrvPrice(e.target.value)}
+                    placeholder="50.00"
+                    className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink tabular-nums"
                   />
+                </div>
+                <div>
+                  <label className="text-xs text-sub block mb-1">Duración (min)</label>
+                  <input
+                    type="number"
+                    min="5"
+                    step="5"
+                    required
+                    value={srvDuration}
+                    onChange={(e) => setSrvDuration(e.target.value)}
+                    placeholder="60"
+                    className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink tabular-nums"
+                  />
+                </div>
+              </div>
+
+              {selectedCategory?.business_unit !== "micropigmentacion" && (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-xs text-sub block mb-1">Tipo comisión</label>
+                    <select
+                      value={srvCommType}
+                      onChange={(e) => setSrvCommType(e.target.value as "percent" | "fixed")}
+                      className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                    >
+                      <option value="percent">% Comisión</option>
+                      <option value="fixed">Monto Fijo S/</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs text-sub block mb-1">
+                      {srvCommType === "percent" ? "Porcentaje (%)" : "Monto fijo (S/)"}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={srvCommVal}
+                      onChange={(e) => setSrvCommVal(e.target.value)}
+                      placeholder="35"
+                      className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink tabular-nums"
+                    />
+                  </div>
                 </div>
               )}
 
@@ -426,43 +443,45 @@ export default function CatalogosPage() {
             <h2 className="text-[11px] font-medium uppercase tracking-[0.22em] text-ink">
               Catálogo Activo ({services.length} servicios)
             </h2>
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-xs border-separate border-spacing-x-0">
               <thead>
                 <tr className="border-b border-line text-sub">
-                  <th className="py-2">Unidad / Categoría</th>
-                  <th className="py-2">Subcategoría</th>
-                  <th className="py-2">Servicio</th>
-                  <th className="py-2 text-right">Duración</th>
-                  <th className="py-2 text-right">Comisión</th>
-                  <th className="py-2 text-right">Precio</th>
+                  <th className="py-2.5 pr-4 whitespace-nowrap">Unidad / Categoría</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">Subcategoría</th>
+                  <th className="py-2.5 px-3">Servicio</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Duración</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Comisión</th>
+                  <th className="py-2.5 pl-3 text-right whitespace-nowrap">Precio</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {services.map((s) => (
-                  <tr key={s.id}>
-                    <td className="py-2">
+                  <tr key={s.id} className="hover:bg-paper/70 transition-colors">
+                    <td className="py-3 pr-4 whitespace-nowrap">
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-medium mr-1.5 ${
+                        className={`px-2 py-0.5 rounded text-[10px] font-medium mr-2 ${
                           s.business_unit === "micropigmentacion"
-                            ? "bg-plum/20 text-plum-soft"
+                            ? "bg-plum/15 text-plum"
                             : "bg-line text-body"
                         }`}
                       >
                         {s.business_unit === "micropigmentacion" ? "MICRO" : "SPA"}
                       </span>
-                      {s.category_name}
+                      <span className="text-ink">{s.category_name}</span>
                     </td>
-                    <td className="py-2 text-sub">{s.subcategory_name || "—"}</td>
-                    <td className="py-2 font-medium text-ink">{s.name}</td>
-                    <td className="py-2 text-right text-body">{s.duration_minutes}m</td>
-                    <td className="py-2 text-right text-sub">
+                    <td className="py-3 px-3 text-sub">{s.subcategory_name || "—"}</td>
+                    <td className="py-3 px-3 font-medium text-ink">{s.name}</td>
+                    <td className="py-3 px-3 text-right text-body tabular-nums whitespace-nowrap">
+                      {s.duration_minutes}m
+                    </td>
+                    <td className="py-3 px-3 text-right text-sub tabular-nums whitespace-nowrap">
                       {s.business_unit === "micropigmentacion"
                         ? "0% (Dueña)"
                         : s.commission_type === "fixed"
                           ? formatSoles(s.commission_value)
                           : `${s.commission_value}%`}
                     </td>
-                    <td className="py-2 text-right font-medium text-plum-soft">
+                    <td className="py-3 pl-3 text-right font-medium text-plum tabular-nums whitespace-nowrap">
                       {formatSoles(s.price_cents)}
                     </td>
                   </tr>
@@ -481,39 +500,51 @@ export default function CatalogosPage() {
               className="bg-card border border-line rounded-2xl p-5 space-y-3 shadow-soft"
             >
               <h2 className="text-[11px] font-medium uppercase tracking-[0.22em] text-ink">Nueva Especialista (Sin Login)</h2>
-              <input
-                type="text"
-                required
-                value={espName}
-                onChange={(e) => setEspName(e.target.value)}
-                placeholder="Nombre completo"
-                className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
-              />
-              <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-[11px] text-sub block mb-1">Nombre completo</label>
                 <input
                   type="text"
                   required
-                  value={espSpecialty}
-                  onChange={(e) => setEspSpecialty(e.target.value)}
-                  placeholder="Especialidad"
-                  className="px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
-                />
-                <input
-                  type="text"
-                  value={espPhone}
-                  onChange={(e) => setEspPhone(e.target.value)}
-                  placeholder="Celular"
-                  className="px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                  value={espName}
+                  onChange={(e) => setEspName(e.target.value)}
+                  placeholder="Ej. María Gómez"
+                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
                 />
               </div>
-              <input
-                type="number"
-                min="0"
-                value={espRotation}
-                onChange={(e) => setEspRotation(e.target.value)}
-                placeholder="Orden de rotación"
-                className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
-              />
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-[11px] text-sub block mb-1">Especialidad</label>
+                  <input
+                    type="text"
+                    required
+                    value={espSpecialty}
+                    onChange={(e) => setEspSpecialty(e.target.value)}
+                    placeholder="Pestañas & Spa"
+                    className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] text-sub block mb-1">Celular (opcional)</label>
+                  <input
+                    type="text"
+                    value={espPhone}
+                    onChange={(e) => setEspPhone(e.target.value)}
+                    placeholder="999 000 000"
+                    className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="text-[11px] text-sub block mb-1">Orden de rotación en agenda</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={espRotation}
+                  onChange={(e) => setEspRotation(e.target.value)}
+                  placeholder="1"
+                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink tabular-nums"
+                />
+              </div>
               <div className="space-y-1.5">
                 <div className="text-xs text-sub">Habilidades por Categoría:</div>
                 <div className="flex flex-wrap gap-2">
@@ -558,18 +589,21 @@ export default function CatalogosPage() {
               <CalendarOff className="w-4 h-4 text-rose-600" />
               Permisos Largos / Bloqueos de Agenda (1–2 Semanas)
             </h2>
-            <select
-              required
-              value={blkSpecId}
-              onChange={(e) => setBlkSpecId(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
-            >
-              {specialists.map((sp) => (
-                <option key={sp.id} value={sp.id}>
-                  {sp.full_name}
-                </option>
-              ))}
-            </select>
+            <div>
+              <label className="text-[11px] text-sub block mb-1">Especialista</label>
+              <select
+                required
+                value={blkSpecId}
+                onChange={(e) => setBlkSpecId(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+              >
+                {specialists.map((sp) => (
+                  <option key={sp.id} value={sp.id}>
+                    {sp.full_name}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="text-[11px] text-sub block mb-1">Fecha Inicio</label>
@@ -645,7 +679,10 @@ export default function CatalogosPage() {
                 Bloqueos Activos ({blocks.length})
               </h3>
               {blocks.length === 0 ? (
-                <div className="text-xs text-mute">Sin bloqueos activos.</div>
+                <div className="flex flex-col items-center justify-center text-center py-8 px-4 rounded-xl bg-paper/60 border border-dashed border-line gap-2">
+                  <CalendarOff className="w-5 h-5 text-sub" />
+                  <p className="text-xs text-sub">Sin bloqueos activos en agenda.</p>
+                </div>
               ) : (
                 blocks.map((b) => (
                   <div
@@ -720,93 +757,119 @@ export default function CatalogosPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <div className="p-4 rounded-xl bg-paper border border-line space-y-2">
+            <div className="p-4 rounded-xl bg-paper border border-line space-y-3">
               <div className="font-medium text-plum-soft">Horario Lunes a Sábado</div>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="time"
-                  value={attSettings.weekday_entry_time}
-                  onChange={(e) =>
-                    setAttSettings({ ...attSettings, weekday_entry_time: e.target.value })
-                  }
-                  className="px-3 py-1.5 rounded-lg bg-card border border-line text-ink"
-                />
-                <input
-                  type="time"
-                  value={attSettings.weekday_exit_time}
-                  onChange={(e) =>
-                    setAttSettings({ ...attSettings, weekday_exit_time: e.target.value })
-                  }
-                  className="px-3 py-1.5 rounded-lg bg-card border border-line text-ink"
-                />
-                <input
-                  type="number"
-                  value={attSettings.weekday_entry_tolerance_min}
-                  onChange={(e) =>
-                    setAttSettings({
-                      ...attSettings,
-                      weekday_entry_tolerance_min: Number(e.target.value),
-                    })
-                  }
-                  placeholder="Tol. entrada (min)"
-                  className="px-3 py-1.5 rounded-lg bg-card border border-line text-ink"
-                />
-                <input
-                  type="number"
-                  value={attSettings.weekday_exit_tolerance_min}
-                  onChange={(e) =>
-                    setAttSettings({
-                      ...attSettings,
-                      weekday_exit_tolerance_min: Number(e.target.value),
-                    })
-                  }
-                  placeholder="Tol. salida (min)"
-                  className="px-3 py-1.5 rounded-lg bg-card border border-line text-ink"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] text-sub block mb-1">Hora de entrada</label>
+                  <input
+                    type="time"
+                    value={attSettings.weekday_entry_time}
+                    onChange={(e) =>
+                      setAttSettings({ ...attSettings, weekday_entry_time: e.target.value })
+                    }
+                    className="w-full px-3 py-1.5 rounded-lg bg-card border border-line text-ink tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] text-sub block mb-1">Hora de salida</label>
+                  <input
+                    type="time"
+                    value={attSettings.weekday_exit_time}
+                    onChange={(e) =>
+                      setAttSettings({ ...attSettings, weekday_exit_time: e.target.value })
+                    }
+                    className="w-full px-3 py-1.5 rounded-lg bg-card border border-line text-ink tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] text-sub block mb-1">Tolerancia entrada (min)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={attSettings.weekday_entry_tolerance_min}
+                    onChange={(e) =>
+                      setAttSettings({
+                        ...attSettings,
+                        weekday_entry_tolerance_min: Number(e.target.value),
+                      })
+                    }
+                    className="w-full px-3 py-1.5 rounded-lg bg-card border border-line text-ink tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] text-sub block mb-1">Tolerancia salida (min)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={attSettings.weekday_exit_tolerance_min}
+                    onChange={(e) =>
+                      setAttSettings({
+                        ...attSettings,
+                        weekday_exit_tolerance_min: Number(e.target.value),
+                      })
+                    }
+                    className="w-full px-3 py-1.5 rounded-lg bg-card border border-line text-ink tabular-nums"
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="p-4 rounded-xl bg-paper border border-line space-y-2">
+            <div className="p-4 rounded-xl bg-paper border border-line space-y-3">
               <div className="font-medium text-plum-soft">Horario Domingos</div>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="time"
-                  value={attSettings.sunday_entry_time}
-                  onChange={(e) =>
-                    setAttSettings({ ...attSettings, sunday_entry_time: e.target.value })
-                  }
-                  className="px-3 py-1.5 rounded-lg bg-card border border-line text-ink"
-                />
-                <input
-                  type="time"
-                  value={attSettings.sunday_exit_time}
-                  onChange={(e) =>
-                    setAttSettings({ ...attSettings, sunday_exit_time: e.target.value })
-                  }
-                  className="px-3 py-1.5 rounded-lg bg-card border border-line text-ink"
-                />
-                <input
-                  type="number"
-                  value={attSettings.sunday_entry_tolerance_min}
-                  onChange={(e) =>
-                    setAttSettings({
-                      ...attSettings,
-                      sunday_entry_tolerance_min: Number(e.target.value),
-                    })
-                  }
-                  className="px-3 py-1.5 rounded-lg bg-card border border-line text-ink"
-                />
-                <input
-                  type="number"
-                  value={attSettings.sunday_exit_tolerance_min}
-                  onChange={(e) =>
-                    setAttSettings({
-                      ...attSettings,
-                      sunday_exit_tolerance_min: Number(e.target.value),
-                    })
-                  }
-                  className="px-3 py-1.5 rounded-lg bg-card border border-line text-ink"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] text-sub block mb-1">Hora de entrada</label>
+                  <input
+                    type="time"
+                    value={attSettings.sunday_entry_time}
+                    onChange={(e) =>
+                      setAttSettings({ ...attSettings, sunday_entry_time: e.target.value })
+                    }
+                    className="w-full px-3 py-1.5 rounded-lg bg-card border border-line text-ink tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] text-sub block mb-1">Hora de salida</label>
+                  <input
+                    type="time"
+                    value={attSettings.sunday_exit_time}
+                    onChange={(e) =>
+                      setAttSettings({ ...attSettings, sunday_exit_time: e.target.value })
+                    }
+                    className="w-full px-3 py-1.5 rounded-lg bg-card border border-line text-ink tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] text-sub block mb-1">Tolerancia entrada (min)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={attSettings.sunday_entry_tolerance_min}
+                    onChange={(e) =>
+                      setAttSettings({
+                        ...attSettings,
+                        sunday_entry_tolerance_min: Number(e.target.value),
+                      })
+                    }
+                    className="w-full px-3 py-1.5 rounded-lg bg-card border border-line text-ink tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] text-sub block mb-1">Tolerancia salida (min)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={attSettings.sunday_exit_tolerance_min}
+                    onChange={(e) =>
+                      setAttSettings({
+                        ...attSettings,
+                        sunday_exit_tolerance_min: Number(e.target.value),
+                      })
+                    }
+                    className="w-full px-3 py-1.5 rounded-lg bg-card border border-line text-ink tabular-nums"
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -839,7 +902,7 @@ export default function CatalogosPage() {
               type="submit"
               className="px-5 py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs cursor-pointer"
             >
-              Guardar Configuración e Invalidar Caché KV
+              Guardar Configuración
             </button>
           )}
         </form>
