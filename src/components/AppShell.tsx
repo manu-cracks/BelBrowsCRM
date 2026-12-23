@@ -34,11 +34,11 @@ function Wordmark({ size = "md" }: { size?: "sm" | "md" }) {
   return (
     <div className="leading-none select-none">
       <div
-        className={`font-display text-ink tracking-[0.32em] ${
-          size === "sm" ? "text-lg" : "text-[1.7rem]"
+        className={`font-display text-ink tracking-[0.18em] whitespace-nowrap ${
+          size === "sm" ? "text-[15px]" : "text-[1.35rem]"
         }`}
       >
-        BELL PRO
+        BELBROWS PRO
       </div>
       <div
         className={`mt-1.5 text-sub uppercase tracking-[0.42em] ${

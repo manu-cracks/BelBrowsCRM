@@ -74,7 +74,7 @@ export default function LoginPage() {
         </div>
 
         <div className="relative flex items-center gap-4 text-[10px] uppercase tracking-[0.3em] text-sub">
-          <span className="font-display normal-case tracking-[0.3em] text-ink text-sm">BELL PRO</span>
+          <span className="font-display normal-case tracking-[0.2em] text-ink text-sm">BELBROWS PRO</span>
           <span className="h-px flex-1 bg-plum/15" />
           <span>Experiencias más serenas</span>
         </div>
@@ -84,7 +84,7 @@ export default function LoginPage() {
       <section className="flex items-center justify-center p-5 sm:p-10">
         <div className="w-full max-w-md space-y-8">
           <div className="text-center space-y-3">
-            <div className="font-display text-4xl tracking-[0.32em] text-ink pl-[0.32em]">BELL PRO</div>
+            <div className="font-display text-3xl sm:text-4xl tracking-[0.2em] text-ink pl-[0.2em]">BELBROWS PRO</div>
             <div className="text-[10px] uppercase tracking-[0.42em] text-sub">Salón · Spa · Micropigmentación</div>
           </div>
 

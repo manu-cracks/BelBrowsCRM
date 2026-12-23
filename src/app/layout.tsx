@@ -19,13 +19,13 @@ const jost = Jost({
 });
 
 export const metadata: Metadata = {
-  title: "Bell Pro System | Panel Administrativo",
+  title: "BelBrows Pro | Panel Administrativo",
   description: "Gestión integral de Salón, Spa y Micropigmentación",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Bell Pro",
+    title: "BelBrows Pro",
   },
   icons: {
     icon: [
