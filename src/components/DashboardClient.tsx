@@ -176,13 +176,13 @@ export function DashboardClient({
 
   return (
     <div className="relative space-y-6">
-      {/* Rama de olivo colgante en la esquina superior derecha del Dashboard */}
+      {/* Rama de olivo colgante anclada en la esquina superior derecha (no sigue el scroll, mantiene brisa suave) */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src="/images/dash-olive-tr.png"
         alt=""
         aria-hidden="true"
-        className="pointer-events-none hidden lg:block fixed top-0 right-0 z-10 w-36 xl:w-44 h-auto opacity-90 animate-leaf-sway"
+        className="pointer-events-none hidden lg:block absolute -top-10 -right-10 z-0 w-36 xl:w-44 h-auto opacity-90 animate-leaf-sway"
       />
 
       {fetchError && (
