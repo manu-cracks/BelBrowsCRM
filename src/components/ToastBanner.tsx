@@ -25,7 +25,7 @@ export function ToastBanner({
     <div
       role="status"
       aria-live="polite"
-      className={`fixed top-5 right-5 z-50 max-w-sm w-[calc(100vw-2.5rem)] rounded-2xl border px-4 py-3 shadow-float backdrop-blur-md animate-fade-up flex items-start gap-3 text-xs ${
+      className={`fixed top-16 inset-x-4 sm:top-5 sm:inset-x-auto sm:right-5 z-50 sm:max-w-sm sm:w-full rounded-2xl border px-4 py-3 shadow-float backdrop-blur-md animate-fade-up flex items-start gap-3 text-xs ${
         isOk
           ? "bg-card/95 border-emerald-200 text-emerald-800"
           : "bg-card/95 border-rose-200 text-rose-800"

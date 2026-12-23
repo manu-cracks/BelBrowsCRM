@@ -208,6 +208,17 @@ svg.lucide {
   }
 }
 
+@keyframes sheet-up-enter {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @keyframes error-shake {
   0%, 100% {
     transform: translateX(0);
@@ -259,6 +270,10 @@ svg.lucide {
   animation: drawer-slide-enter 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.animate-sheet-up {
+  animation: sheet-up-enter 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 .animate-error-shake {
   animation: error-shake 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
@@ -287,6 +302,7 @@ button:not(:disabled):active {
   .animate-fade-up,
   .animate-modal-pop,
   .animate-drawer-in,
+  .animate-sheet-up,
   .animate-error-shake,
   .animate-aurora-slow,
   .skeleton-shimmer {

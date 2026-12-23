@@ -1102,7 +1102,7 @@ function BandejaContent() {
 
       <div className="grid md:grid-cols-[20rem_1fr] gap-4">
         <div
-          className={`bg-card border border-line rounded-2xl flex flex-col max-h-[72vh] shadow-soft overflow-hidden ${
+          className={`bg-card border border-line rounded-2xl flex flex-col max-h-[calc(100dvh-14.5rem)] lg:max-h-[72vh] shadow-soft overflow-hidden ${
             selected ? "hidden md:flex" : "flex"
           }`}
         >
@@ -1251,7 +1251,7 @@ function BandejaContent() {
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
-            className="relative bg-card border border-line rounded-2xl flex flex-col h-[72vh] min-w-0 shadow-soft overflow-hidden"
+            className="relative bg-card border border-line rounded-2xl flex flex-col h-[calc(100dvh-14.5rem)] lg:h-[72vh] min-w-0 shadow-soft overflow-hidden"
           >
             {isDragging && (
               <div className="absolute inset-0 z-30 bg-plum/90 backdrop-blur-xs text-paper flex flex-col items-center justify-center gap-2 p-6 text-center pointer-events-none">
@@ -1577,10 +1577,29 @@ function BandejaContent() {
             )}
           </section>
         ) : (
-          <div className="hidden md:flex items-center justify-center bg-card border border-line rounded-2xl h-[72vh] text-xs text-sub p-4">
-            {loadingThread
-              ? "Cargando conversación..."
-              : "Elige una conversación para ver el chat o guardar el contacto."}
+          <div className="hidden md:flex flex-col items-center justify-center gap-3 bg-card border border-line rounded-2xl h-[72vh] text-xs text-sub p-6 text-center shadow-soft animate-fade-up">
+            {loadingThread ? (
+              <div className="space-y-2.5 w-56">
+                <div className="h-3.5 w-2/3 mx-auto rounded-lg skeleton-shimmer" />
+                <div className="h-3 w-full rounded-lg skeleton-shimmer" />
+              </div>
+            ) : (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/empty-salon-lineart.jpg"
+                  alt="Selecciona una conversación"
+                  width={96}
+                  height={96}
+                  loading="lazy"
+                  className="w-24 h-24 rounded-2xl object-contain mix-blend-multiply opacity-85"
+                />
+                <div className="font-display text-xl text-ink">Bandeja de WhatsApp</div>
+                <p className="text-xs text-sub max-w-xs">
+                  Elige una conversación para ver el chat o guardar el contacto.
+                </p>
+              </>
+            )}
           </div>
         )}
       </div>

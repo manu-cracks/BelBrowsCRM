@@ -372,14 +372,14 @@ export default function AgendaPage() {
                 setSelectedDate(d.toISOString().slice(0, 10));
               }}
               aria-label="Día anterior"
-              className="px-2.5 py-1 rounded-lg text-xs text-body hover:bg-lilac hover:text-plum cursor-pointer"
+              className="min-h-9 min-w-9 px-2.5 py-1 rounded-lg text-xs text-body hover:bg-lilac hover:text-plum cursor-pointer"
             >
               ←
             </button>
             <button
               type="button"
               onClick={() => setSelectedDate(getLimaNow().dateStr)}
-              className="px-2.5 py-1 rounded-lg text-xs font-medium text-plum hover:bg-lilac cursor-pointer"
+              className="min-h-9 px-3 py-1 rounded-lg text-xs font-medium text-plum hover:bg-lilac cursor-pointer"
             >
               Hoy
             </button>
@@ -391,7 +391,7 @@ export default function AgendaPage() {
                 setSelectedDate(d.toISOString().slice(0, 10));
               }}
               aria-label="Día siguiente"
-              className="px-2.5 py-1 rounded-lg text-xs text-body hover:bg-lilac hover:text-plum cursor-pointer"
+              className="min-h-9 min-w-9 px-2.5 py-1 rounded-lg text-xs text-body hover:bg-lilac hover:text-plum cursor-pointer"
             >
               →
             </button>

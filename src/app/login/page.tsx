@@ -88,8 +88,18 @@ export default function LoginPage() {
       </section>
 
       {/* Formulario */}
-      <section className="flex items-center justify-center p-5 sm:p-10">
-        <div className="w-full max-w-md space-y-8">
+      <section className="relative flex items-center justify-center p-5 sm:p-10 overflow-hidden">
+        {/* Fondo editorial + Aurora también en móvil (< lg) */}
+        <div className="lg:hidden pointer-events-none absolute inset-0 bg-[linear-gradient(155deg,#f3ebe8_0%,#efe6ef_52%,#fbe6da_100%)]" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/images/login-editorial-bg.jpg"
+          alt=""
+          aria-hidden="true"
+          className="lg:hidden pointer-events-none absolute inset-0 h-full w-full object-cover opacity-40 mix-blend-multiply"
+        />
+        <div className="lg:hidden pointer-events-none absolute -top-16 -right-16 w-64 h-64 rounded-full bg-card/70 blur-2xl animate-aurora-slow" />
+        <div className="relative z-10 w-full max-w-md space-y-8">
           <div className="text-center space-y-3">
             <div className="font-display text-3xl sm:text-4xl tracking-[0.2em] text-ink pl-[0.2em]">BELBROWS PRO</div>
             <div className="text-[10px] uppercase tracking-[0.42em] text-sub">Salón · Spa · Micropigmentación</div>

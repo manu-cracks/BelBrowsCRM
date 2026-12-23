@@ -185,12 +185,12 @@ export function AppShell({
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-paper text-ink">
       {/* Mobile Header */}
-      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-3 bg-card backdrop-blur border-b border-line">
+      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-2.5 bg-card/95 backdrop-blur border-b border-line">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            className="p-2 rounded-xl border border-line text-plum"
+            className="min-h-11 min-w-11 flex items-center justify-center rounded-xl border border-line text-plum cursor-pointer"
             aria-label="Abrir menú"
           >
             <Menu strokeWidth={1.5} className="w-5 h-5" />
@@ -263,8 +263,50 @@ export function AppShell({
 
       {/* Main Content */}
       <main className="flex-1 lg:pl-68 min-w-0">
-        <div className="max-w-7xl mx-auto px-4 py-6 sm:px-6 lg:px-10 lg:py-10">{children}</div>
+        <div className="max-w-7xl mx-auto px-4 pt-5 pb-24 sm:px-6 lg:px-10 lg:py-10">{children}</div>
       </main>
+
+      {/* Mobile Bottom Navigation Bar (App-like ergonomics) */}
+      <nav
+        aria-label="Accesos rápidos móvil"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-card/95 backdrop-blur-md border-t border-line px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-float"
+      >
+        <div className="grid grid-cols-5 gap-1 max-w-md mx-auto">
+          {(
+            [
+              { href: "/dashboard", label: "Inicio", icon: LayoutDashboard },
+              { href: "/dashboard/agenda", label: "Agenda", icon: CalendarClock },
+              { href: "/dashboard/crm", label: "CRM", icon: MessageCircle },
+              { href: "/dashboard/pos", label: "POS", icon: ShoppingBag },
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const active =
+              pathname === item.href ||
+              (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`));
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`min-h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-all duration-150 ${
+                  active ? "text-plum bg-lilac scale-[1.03]" : "text-sub hover:text-plum"
+                }`}
+              >
+                <Icon strokeWidth={active ? 2 : 1.5} className="w-[18px] h-[18px]" />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            className="min-h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-sub hover:text-plum cursor-pointer"
+          >
+            <Menu strokeWidth={1.5} className="w-[18px] h-[18px]" />
+            <span>Más</span>
+          </button>
+        </div>
+      </nav>
 
       <ChangePasswordModal
         open={passwordModalOpen}

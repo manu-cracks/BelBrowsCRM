@@ -47,7 +47,7 @@ export function ThermalTicketModal({
       open
       aria-modal="true"
       aria-labelledby="thermal-ticket-modal-title"
-      className="fixed inset-0 z-50 m-0 h-full w-full max-h-none max-w-none bg-transparent flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 m-0 h-full w-full max-h-none max-w-none bg-transparent flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
       <button
         type="button"
@@ -55,7 +55,8 @@ export function ThermalTicketModal({
         onClick={onClose}
         className="fixed inset-0 bg-ink/40 backdrop-blur-sm cursor-default"
       />
-      <div className="relative z-10 bg-card border border-line rounded-3xl max-w-sm w-full p-5 space-y-4 shadow-float animate-modal-pop">
+      <div className="relative z-10 bg-card border border-line rounded-t-3xl sm:rounded-3xl max-w-sm w-full p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 shadow-float animate-sheet-up sm:animate-modal-pop max-h-[90dvh] overflow-y-auto">
+        <div className="sm:hidden w-10 h-1 rounded-full bg-line-strong mx-auto -mt-1" />
         <div className="flex items-center justify-between border-b border-line pb-3">
           <h3 id="thermal-ticket-modal-title" className="font-display text-xl font-normal text-ink">
             Vista Previa Ticket Térmico (80mm)

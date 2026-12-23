@@ -435,9 +435,12 @@ export default function CatalogosPage() {
               userRole === "admin" ? "lg:col-span-2" : "lg:col-span-3"
             } bg-card border border-line rounded-2xl p-5 space-y-3 overflow-x-auto`}
           >
-            <h2 className="text-[11px] font-medium uppercase tracking-[0.22em] text-ink">
-              Catálogo Activo ({services.length} servicios)
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[11px] font-medium uppercase tracking-[0.22em] text-ink">
+                Catálogo Activo ({services.length} servicios)
+              </h2>
+              <span className="sm:hidden text-[10px] text-sub">Desliza →</span>
+            </div>
             <table className="w-full text-left text-xs border-separate border-spacing-x-0">
               <thead>
                 <tr className="border-b border-line text-sub">

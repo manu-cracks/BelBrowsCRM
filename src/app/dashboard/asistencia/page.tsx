@@ -350,10 +350,13 @@ export default function AsistenciaPage() {
 
         {/* Tabla de Marcaciones y Nómina */}
         <div className="lg:col-span-2 bg-card border border-line rounded-2xl p-5 space-y-3 overflow-x-auto shadow-soft">
-          <h2 className="text-[11px] font-medium uppercase tracking-[0.22em] text-ink flex items-center gap-2">
-            <Clock className="w-4 h-4 text-plum" />
-            Registros de Asistencia y Horas Extra ({attendances.length})
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[11px] font-medium uppercase tracking-[0.22em] text-ink flex items-center gap-2">
+              <Clock className="w-4 h-4 text-plum" />
+              Registros de Asistencia y Horas Extra ({attendances.length})
+            </h2>
+            <span className="sm:hidden text-[10px] text-sub whitespace-nowrap">Desliza →</span>
+          </div>
 
           <table className="w-full text-left text-xs">
             <thead>

@@ -69,7 +69,7 @@ export function ChangePasswordModal({
       open
       aria-modal="true"
       aria-labelledby="change-password-title"
-      className="fixed inset-0 z-50 m-0 h-full w-full max-h-none max-w-none bg-transparent flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 m-0 h-full w-full max-h-none max-w-none bg-transparent flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
       <button
         type="button"
@@ -77,7 +77,8 @@ export function ChangePasswordModal({
         onClick={onClose}
         className="fixed inset-0 bg-ink/40 backdrop-blur-sm cursor-default"
       />
-      <div className="relative z-10 bg-card border border-line rounded-3xl max-w-md w-full p-6 space-y-5 shadow-float animate-modal-pop">
+      <div className="relative z-10 bg-card border border-line rounded-t-3xl sm:rounded-3xl max-w-md w-full p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-5 shadow-float animate-sheet-up sm:animate-modal-pop">
+        <div className="sm:hidden w-10 h-1 rounded-full bg-line-strong mx-auto -mt-2 mb-1" />
         <div className="flex items-center justify-between border-b border-line pb-3">
           <div className="flex items-center gap-2.5">
             <KeyRound strokeWidth={1.5} className="w-5 h-5 text-plum" />
