@@ -43,11 +43,11 @@ export function ThermalTicketModal({
   if (!ticket) return null;
 
   return (
-    <div
-      role="dialog"
+    <dialog
+      open
       aria-modal="true"
       aria-labelledby="thermal-ticket-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 m-0 h-full w-full max-h-none max-w-none bg-transparent flex items-center justify-center p-4"
     >
       <button
         type="button"
@@ -157,6 +157,6 @@ export function ThermalTicketModal({
           <span>Imprimir Ticket</span>
         </button>
       </div>
-    </div>
+    </dialog>
   );
 }

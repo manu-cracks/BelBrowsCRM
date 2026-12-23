@@ -57,11 +57,16 @@ export default function AsistenciaPage() {
   useEffect(() => {
     if (!badgeSpec) return;
     let active = true;
-    import("qrcode").then(({ default: QRCode }) => {
-      QRCode.toDataURL(badgeSpec.qr_code, { width: 240, margin: 1 }).then((url) => {
+    const renderBadge = async () => {
+      try {
+        const { default: QRCode } = await import("qrcode");
+        const url = await QRCode.toDataURL(badgeSpec.qr_code, { width: 240, margin: 1 });
         if (active) setBadgeUrl(url);
-      });
-    });
+      } catch {
+        // Ignorar fallo generando vista previa QR
+      }
+    };
+    void renderBadge();
     return () => {
       active = false;
     };

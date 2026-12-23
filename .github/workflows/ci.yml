@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run lint
       - run: npm test
       - run: npm run build
@@ -45,7 +45,7 @@ jobs:
             echo "Faltan CLOUDFLARE_API_TOKEN o CLOUDFLARE_ACCOUNT_ID en GitHub Secrets."
             exit 1
           fi
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Compilar bundle para Cloudflare Workers
         run: npm run build:cf
       - name: Aplicar migraciones pendientes en D1 (antes del deploy)

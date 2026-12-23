@@ -292,7 +292,7 @@ export async function op_registrar_cita_completa(
   }
 
   const appointmentId = newId("appt");
-  const code = `BP-${crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+  const code = `BP-${crypto.randomUUID().replaceAll("-", "").slice(0, 8).toUpperCase()}`;
 
   const stmts: D1PreparedStatement[] = [];
 
@@ -484,12 +484,10 @@ export async function op_registrar_pago_cita(
   const newSurchargeTotal = Number(appt.card_surcharge_cents || 0) + split.cardSurchargeCents;
   const newPaymentStatus =
     newAdvanceCents >= Number(appt.total_price_cents) ? "total" : "parcial";
-  const paymentType =
-    newAdvanceCents >= Number(appt.total_price_cents)
-      ? prevAdvanceCents === 0
-        ? "completo"
-        : "saldo"
-      : "adelanto";
+  let paymentType: "completo" | "saldo" | "adelanto" = "adelanto";
+  if (newAdvanceCents >= Number(appt.total_price_cents)) {
+    paymentType = prevAdvanceCents === 0 ? "completo" : "saldo";
+  }
 
   const allocated = distributeAdvanceStrictInteger(
     items.map((i) => ({ price_cents: Number(i.service_price_cents) })),
@@ -529,7 +527,6 @@ export async function op_registrar_pago_cita(
       )
     );
   } else {
-    updateApptIdx = 0;
     stmts.push(
       env.DB.prepare(
         `UPDATE appointments

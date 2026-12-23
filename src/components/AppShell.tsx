@@ -186,11 +186,11 @@ export function AppShell({
 
       {/* Mobile Drawer */}
       {drawerOpen && (
-        <div
-          role="dialog"
+        <dialog
+          open
           aria-modal="true"
           aria-label="Menú de navegación"
-          className="lg:hidden fixed inset-0 z-50 flex"
+          className="lg:hidden fixed inset-0 z-50 m-0 h-full w-full max-h-none max-w-none bg-transparent flex p-0"
         >
           <button
             type="button"
@@ -216,7 +216,7 @@ export function AppShell({
             </div>
             <div className="pt-6">{renderFooter()}</div>
           </aside>
-        </div>
+        </dialog>
       )}
 
       {/* Desktop Sidebar */}
