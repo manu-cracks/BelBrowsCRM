@@ -123,7 +123,7 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen grid lg:grid-cols-[1.14fr_1fr] bg-[#fbf8f5]">
       {/* Panel editorial izquierdo: nicho spa + ondas blush + ilustraciones botánicas originales + texto cinético */}
-      <section className="relative hidden lg:flex flex-col justify-between overflow-hidden px-12 xl:px-14 py-10 bg-[#efe8e2]">
+      <section className="relative hidden lg:flex flex-col justify-between overflow-hidden px-12 xl:px-14 py-7 bg-[#efe8e2]">
         {/* Fotografía de nicho spa */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
@@ -146,7 +146,7 @@ export default function LoginPage() {
           src="/images/login-leaf-tl.png"
           alt=""
           aria-hidden="true"
-          className="pointer-events-none absolute left-0 top-6 w-24 xl:w-28 h-auto animate-leaf-sway"
+          className="pointer-events-none absolute left-0 top-16 w-20 xl:w-24 h-auto animate-leaf-sway"
         />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
@@ -173,14 +173,25 @@ export default function LoginPage() {
           style={{ animationDelay: "2s" }}
         />
 
-        {/* Cabecera sutil */}
-        <div className="relative z-10 flex items-center justify-between text-[10px] uppercase tracking-[0.28em] text-[#5c4855]">
-          <span>Panel interno</span>
-          <span>América/Lima · UTC−5</span>
+        {/* Cabecera editorial animada */}
+        <div className="relative z-10 flex items-center justify-between text-xs xl:text-[13px] font-medium uppercase tracking-[0.28em] text-[#4b3546]">
+          <span className="overflow-hidden">
+            <span className="inline-block animate-text-reveal animate-title-shimmer">
+              Panel interno
+            </span>
+          </span>
+          <span className="overflow-hidden">
+            <span
+              className="inline-block animate-text-reveal"
+              style={{ animationDelay: "90ms" }}
+            >
+              América/Lima · UTC−5
+            </span>
+          </span>
         </div>
 
         {/* Titular cinético editorial */}
-        <div className="relative z-10 max-w-md xl:max-w-lg space-y-5 my-auto pt-24 pb-12 pl-2">
+        <div className="relative z-10 max-w-md xl:max-w-lg space-y-5 my-auto pt-28 pb-12 pl-2">
           <div className="overflow-hidden">
             <div className="inline-flex items-center gap-3 text-[15px] xl:text-[17px] font-medium uppercase tracking-[0.32em] text-plum animate-text-reveal">
               <span className="h-[1.5px] w-7 bg-plum/60" aria-hidden="true" />
