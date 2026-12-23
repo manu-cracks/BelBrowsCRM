@@ -216,7 +216,7 @@ export function AppShell({
             onClick={() => setDrawerOpen(false)}
             className="fixed inset-0 bg-ink/40 backdrop-blur-sm cursor-default"
           />
-          <aside className="relative z-10 w-72 bg-card border-r border-line h-full p-5 flex flex-col justify-between shadow-float overflow-y-auto">
+          <aside className="relative z-10 w-72 bg-card border-r border-line h-full p-5 flex flex-col justify-between shadow-float overflow-y-auto animate-drawer-in">
             <div className="space-y-7">
               <div className="flex items-start justify-between">
                 <Wordmark />

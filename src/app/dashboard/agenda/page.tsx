@@ -432,12 +432,26 @@ export default function AgendaPage() {
 
       {/* Listado de Citas del Día */}
       {loading ? (
-        <div className="p-8 text-center text-xs text-sub">Cargando agenda...</div>
+        <div className="space-y-3" aria-busy="true" aria-label="Cargando agenda">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="rounded-2xl bg-card border border-line p-5 space-y-3 shadow-soft">
+              <div className="h-4 w-1/3 rounded-lg skeleton-shimmer" />
+              <div className="h-3 w-2/3 rounded-lg skeleton-shimmer" />
+              <div className="h-3 w-1/2 rounded-lg skeleton-shimmer" />
+            </div>
+          ))}
+        </div>
       ) : appointments.length === 0 ? (
-        <div className="p-12 text-center rounded-2xl bg-card border border-dashed border-line shadow-soft flex flex-col items-center justify-center gap-3">
-          <div className="w-11 h-11 rounded-full bg-lilac text-plum flex items-center justify-center">
-            <Calendar className="w-5 h-5" />
-          </div>
+        <div className="p-10 text-center rounded-2xl bg-card border border-dashed border-line shadow-soft flex flex-col items-center justify-center gap-3 animate-fade-up">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/empty-salon-lineart.jpg"
+            alt="Sin citas agendadas"
+            width={96}
+            height={96}
+            loading="lazy"
+            className="w-24 h-24 rounded-2xl object-contain mix-blend-multiply opacity-90"
+          />
           <div className="space-y-1">
             <div className="font-display text-xl text-ink">Sin citas para el {selectedDate}</div>
             <p className="text-xs text-sub max-w-sm">
@@ -447,7 +461,7 @@ export default function AgendaPage() {
           <button
             type="button"
             onClick={() => setShowNewModal(true)}
-            className="mt-1 px-4 py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs inline-flex items-center gap-1.5 cursor-pointer"
+            className="mt-1 px-4 py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs inline-flex items-center gap-1.5 cursor-pointer shadow-soft"
           >
             <Plus className="w-4 h-4" />
             Agendar primera cita

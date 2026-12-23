@@ -77,7 +77,7 @@ export function ChangePasswordModal({
         onClick={onClose}
         className="fixed inset-0 bg-ink/40 backdrop-blur-sm cursor-default"
       />
-      <div className="relative z-10 bg-card border border-line rounded-3xl max-w-md w-full p-6 space-y-5 shadow-float">
+      <div className="relative z-10 bg-card border border-line rounded-3xl max-w-md w-full p-6 space-y-5 shadow-float animate-modal-pop">
         <div className="flex items-center justify-between border-b border-line pb-3">
           <div className="flex items-center gap-2.5">
             <KeyRound strokeWidth={1.5} className="w-5 h-5 text-plum" />

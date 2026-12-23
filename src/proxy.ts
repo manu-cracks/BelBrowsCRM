@@ -29,6 +29,7 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon.ico") ||
     pathname.startsWith("/icons/") ||
+    pathname.startsWith("/images/") ||
     pathname === "/manifest.webmanifest" ||
     pathname === "/sw.js" ||
     pathname === "/offline" ||
@@ -83,5 +84,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icons/|manifest\\.webmanifest|sw\\.js|offline|offline\\.html).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icons/|images/|manifest\\.webmanifest|sw\\.js|offline|offline\\.html).*)"],
 };

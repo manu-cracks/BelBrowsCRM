@@ -55,7 +55,7 @@ export function ThermalTicketModal({
         onClick={onClose}
         className="fixed inset-0 bg-ink/40 backdrop-blur-sm cursor-default"
       />
-      <div className="relative z-10 bg-card border border-line rounded-3xl max-w-sm w-full p-5 space-y-4 shadow-float">
+      <div className="relative z-10 bg-card border border-line rounded-3xl max-w-sm w-full p-5 space-y-4 shadow-float animate-modal-pop">
         <div className="flex items-center justify-between border-b border-line pb-3">
           <h3 id="thermal-ticket-modal-title" className="font-display text-xl font-normal text-ink">
             Vista Previa Ticket Térmico (80mm)

@@ -39,10 +39,17 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen grid lg:grid-cols-[1.15fr_1fr] bg-paper">
-      {/* Panel editorial */}
+      {/* Panel editorial con fondo seda/botánica + #47 Ambient Aurora */}
       <section className="relative hidden lg:flex flex-col justify-between overflow-hidden px-14 py-12 bg-[linear-gradient(135deg,#f3ebe8_0%,#efe6ef_55%,#fbe6da_100%)]">
-        <div className="pointer-events-none absolute -right-24 top-24 w-[460px] h-[460px] rounded-full bg-card/60 blur-2xl" />
-        <div className="pointer-events-none absolute right-24 bottom-28 w-64 h-64 rounded-full border border-plum/10" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/images/login-editorial-bg.jpg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55 mix-blend-multiply"
+        />
+        <div className="pointer-events-none absolute -right-24 top-24 w-[460px] h-[460px] rounded-full bg-card/60 blur-2xl animate-aurora-slow" />
+        <div className="pointer-events-none absolute right-24 bottom-28 w-64 h-64 rounded-full border border-plum/10 animate-aurora-slow" style={{ animationDelay: "-6s" }} />
         <div className="pointer-events-none absolute right-10 bottom-14 w-96 h-96 rounded-full border border-plum/10" />
 
         <div className="relative flex items-center justify-between text-[10px] uppercase tracking-[0.3em] text-sub">
@@ -88,7 +95,11 @@ export default function LoginPage() {
             <div className="text-[10px] uppercase tracking-[0.42em] text-sub">Salón · Spa · Micropigmentación</div>
           </div>
 
-          <div className="bg-card border border-line rounded-3xl p-6 sm:p-8 shadow-soft space-y-6">
+          <div
+            className={`bg-card border border-line rounded-3xl p-6 sm:p-8 shadow-soft space-y-6 animate-fade-up ${
+              error ? "animate-error-shake" : ""
+            }`}
+          >
             <div className="space-y-1.5">
               <div className="eyebrow">Acceso</div>
               <h1 className="font-display text-3xl font-normal tracking-tight text-ink">Inicia sesión</h1>

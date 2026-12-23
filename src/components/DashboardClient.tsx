@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { formatSoles } from "@/lib/finance-math";
+import { AnimatedSoles } from "@/components/AnimatedSoles";
 import type { DashboardSummary, PeriodType, UserRole } from "@/lib/types";
 
 export function DashboardClient({
@@ -234,7 +235,10 @@ export function DashboardClient({
 
       {/* 1. KPIs Financieros del Día */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-card border border-line rounded-2xl p-4 space-y-2 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float">
+        <div
+          className="bg-card border border-line rounded-2xl p-4 space-y-2 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float animate-fade-up"
+          style={{ animationDelay: "0ms" }}
+        >
           <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.2em] text-sub">
             <span>Citas del Periodo</span>
             <CalendarCheck className="w-4 h-4 text-sky-600" />
@@ -250,39 +254,48 @@ export function DashboardClient({
           </div>
         </div>
 
-        <div className="bg-card border border-line rounded-2xl p-4 space-y-2 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float">
+        <div
+          className="bg-card border border-line rounded-2xl p-4 space-y-2 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float animate-fade-up"
+          style={{ animationDelay: "50ms" }}
+        >
           <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.2em] text-sub">
             <span>Ingresos Totales (Neto)</span>
             <TrendingUp className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="font-display text-3xl font-normal text-emerald-600 tabular-nums">
-            {formatSoles(summary.kpis.totalIncomeCents)}
+            <AnimatedSoles cents={summary.kpis.totalIncomeCents} />
           </div>
           <div className="text-[11px] text-sub tabular-nums">
             Salón &amp; Spa {formatSoles(summary.kpis.salonSpaIncomeCents)} + Micro {formatSoles(summary.kpis.micropigmentationIncomeCents)}
           </div>
         </div>
 
-        <div className="bg-card border border-line rounded-2xl p-4 space-y-2 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float">
+        <div
+          className="bg-card border border-line rounded-2xl p-4 space-y-2 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float animate-fade-up"
+          style={{ animationDelay: "100ms" }}
+        >
           <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.2em] text-sub">
             <span>Egresos Activos</span>
             <TrendingDown className="w-4 h-4 text-rose-600" />
           </div>
           <div className="font-display text-3xl font-normal text-rose-600 tabular-nums">
-            {formatSoles(summary.kpis.expensesTotalCents)}
+            <AnimatedSoles cents={summary.kpis.expensesTotalCents} />
           </div>
           <div className="text-[11px] text-sub tabular-nums">
             {summary.kpis.expensesCount} gastos registrados (excluye anulados)
           </div>
         </div>
 
-        <div className="bg-gradient-to-br from-lilac via-card to-emerald-50/70 border border-plum/30 rounded-2xl p-4 space-y-2 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float">
+        <div
+          className="bg-gradient-to-br from-lilac via-card to-emerald-50/70 border border-plum/30 rounded-2xl p-4 space-y-2 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float animate-fade-up"
+          style={{ animationDelay: "150ms" }}
+        >
           <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.2em] text-plum font-medium">
             <span>Ganancia Neta Real</span>
             <DollarSign className="w-4 h-4 text-plum" />
           </div>
           <div className="font-display text-3xl font-normal text-ink tabular-nums">
-            {formatSoles(summary.kpis.netProfitCents)}
+            <AnimatedSoles cents={summary.kpis.netProfitCents} />
           </div>
           <div className="text-[11px] text-sub">
             (Salón &amp; Spa + Micropigmentación) − Egresos

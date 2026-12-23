@@ -750,7 +750,7 @@ export default function CampanasPage() {
               {selectedTemplate && (
                 <div className="rounded-2xl rounded-tl-sm bg-card border border-line overflow-hidden shadow-soft text-xs">
                   {selectedTemplate.headerType === "IMAGE" && (
-                    <div className="bg-lilac/50 h-40 flex items-center justify-center overflow-hidden">
+                    <div className="relative bg-lilac/50 h-40 flex items-center justify-center overflow-hidden">
                       {headerPreviewUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
@@ -759,9 +759,18 @@ export default function CampanasPage() {
                           className="w-full h-full object-cover"
                         />
                       ) : (
-                        <span className="text-[11px] text-sub flex items-center gap-1">
-                          <ImageIcon className="w-4 h-4" /> Sube tu flyer
-                        </span>
+                        <>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src="/images/campaign-flyer-sample.jpg"
+                            alt="Ejemplo visual de flyer BelBrows"
+                            loading="lazy"
+                            className="w-full h-full object-cover opacity-80"
+                          />
+                          <span className="absolute bottom-2 right-2 px-2.5 py-1 rounded-full bg-card/90 border border-line text-[10px] font-medium text-plum flex items-center gap-1 shadow-soft">
+                            <ImageIcon className="w-3 h-3" /> Sube tu flyer
+                          </span>
+                        </>
                       )}
                     </div>
                   )}
