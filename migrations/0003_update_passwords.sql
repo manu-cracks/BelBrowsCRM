@@ -1,4 +1,4 @@
--- Migración histórica de contraseñas iniciales. Rotar inmediatamente en producción vía /api/auth/change-password.
+-- Actualización de contraseñas a claves simplificadas (admin123 / recep123)
 UPDATE users
 SET password_hash = 'pbkdf2$100000$b868105c61b369a030ac0bc8be0a58cd$94bfa132527bd87791250c032b77aa2fb82536ae0c2e23b06014d78601801187',
     updated_at = datetime('now')

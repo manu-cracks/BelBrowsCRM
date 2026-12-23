@@ -12,11 +12,20 @@ npx wrangler secret put META_APP_SECRET  # App Secret de Meta WhatsApp
 Las cuentas semilla iniciales deben rotarse inmediatamente usando:
 `POST /api/auth/change-password` con `{ "currentPassword": "...", "newPassword": "..." }` (mín. 10 caracteres).
 
-## 3. Migraciones D1
-Aplicar nuevas migraciones primero en staging y luego en producción:
+## 3. Flujo de Trabajo, Migraciones D1 y CI/CD
+- **Regla estricta:** Nunca modificar migraciones ya aplicadas (`0001`–`0007`). Todo cambio de esquema se agrega en un nuevo archivo secuencial en `migrations/` (ej. `0008_audit_hardening.sql`).
+- **Cambios compatibles (nuevas tablas/columnas/índices):** Se aplica primero la migración y luego se despliega el Worker.
+- **Renombrar/eliminar columnas:** Hacerlo en múltiples etapas (expand → migrate → contract) porque un rollback del Worker no revierte cambios de datos.
+- **Prueba local de migraciones antes de abrir PR:**
 ```bash
-npx wrangler d1 migrations apply bell-pro-db --remote
+npm run migrate:local
 ```
+- **Despliegue automático al fusionar PR en `main` (`.github/workflows/ci.yml`):**
+  1. En PR: corre `npm run lint`, `npm test` y `npm run build` (no toca producción).
+  2. Al hacer merge a `main`: ejecuta `npm run build:cf`, luego `npx wrangler d1 migrations apply bell-pro-db --remote` y finalmente `npx cf deploy --prebuilt`.
+  3. Requiere configurar en **GitHub Repository Secrets**:
+     - `CLOUDFLARE_API_TOKEN` (con permisos de **Workers Scripts: Edit** y **D1: Edit**)
+     - `CLOUDFLARE_ACCOUNT_ID` (ID de la cuenta Cloudflare de producción)
 
 ## 4. Respaldos y Recuperación (D1 Time Travel + Exportación)
 - **D1 Time Travel:** Cloudflare D1 retiene historial de restauración punto en el tiempo (30 días en plan pago).
