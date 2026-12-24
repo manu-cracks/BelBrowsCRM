@@ -1061,7 +1061,7 @@ export async function op_marcar_asistencia_qr(
   env: AppEnv,
   input: {
     qrOrSpecialistId: string;
-    action: "entrada" | "pausa_inicio" | "pausa_fin" | "salida" | "emergencia";
+    action: "auto" | "entrada" | "pausa_inicio" | "pausa_fin" | "salida" | "emergencia";
     reason?: BreakReason | string;
     notes?: string;
   }
@@ -1088,7 +1088,50 @@ export async function op_marcar_asistencia_qr(
     .bind(spec.id, lima.dateStr)
     .first<any>();
 
-  if (input.action === "entrada") {
+  // Auto-detección híbrida (Estado actual del día + Hora de Lima)
+  let resolvedAction: "entrada" | "pausa_inicio" | "pausa_fin" | "salida" | "emergencia" =
+    input.action === "auto" ? "entrada" : input.action;
+  let resolvedReason: BreakReason | string | undefined = input.reason;
+  const autoDetected = input.action === "auto";
+
+  if (input.action === "auto") {
+    if (!existing) {
+      resolvedAction = "entrada";
+    } else if (existing.check_out) {
+      throw new AppError(
+        `${spec.full_name} ya completó su jornada hoy (${existing.check_in} — ${existing.check_out}).`,
+        409
+      );
+    } else {
+      const openBreak = await env.DB.prepare(
+        "SELECT id FROM attendance_breaks WHERE attendance_id = ? AND end_time IS NULL LIMIT 1"
+      )
+        .bind(existing.id)
+        .first();
+      if (openBreak) {
+        resolvedAction = "pausa_fin";
+      } else {
+        const anyBreakToday = await env.DB.prepare(
+          "SELECT id FROM attendance_breaks WHERE attendance_id = ? LIMIT 1"
+        )
+          .bind(existing.id)
+          .first();
+        // Franja habitual de almuerzo: 12:00 (720) a 15:30 (930), si aún no tomó pausa y falta >60m para salida
+        const isLunchWindow =
+          lima.totalMinutes >= 720 &&
+          lima.totalMinutes <= 930 &&
+          lima.totalMinutes < shift.exitMinutes - 60;
+        if (!anyBreakToday && isLunchWindow) {
+          resolvedAction = "pausa_inicio";
+          resolvedReason = "almuerzo";
+        } else {
+          resolvedAction = "salida";
+        }
+      }
+    }
+  }
+
+  if (resolvedAction === "entrada") {
     if (existing) {
       throw new AppError(
         `${spec.full_name} ya registró su entrada hoy a las ${existing.check_in}.`,
@@ -1118,6 +1161,7 @@ export async function op_marcar_asistencia_qr(
     return {
       specialistName: spec.full_name,
       action: "entrada",
+      autoDetected,
       time: lima.timeStr,
       status: punctuality.status,
       tardyMinutes: punctuality.tardyMinutes,
@@ -1134,7 +1178,7 @@ export async function op_marcar_asistencia_qr(
     );
   }
 
-  if (input.action === "pausa_inicio") {
+  if (resolvedAction === "pausa_inicio") {
     const openBreak = await env.DB.prepare(
       "SELECT id FROM attendance_breaks WHERE attendance_id = ? AND end_time IS NULL"
     )
@@ -1143,7 +1187,7 @@ export async function op_marcar_asistencia_qr(
     if (openBreak) {
       throw new AppError(`${spec.full_name} ya tiene una pausa abierta sin cerrar.`, 409);
     }
-    const reason = (input.reason as BreakReason) || "almuerzo";
+    const reason = (resolvedReason as BreakReason) || "almuerzo";
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO attendance_breaks (id, attendance_id, specialist_id, reason, start_time, created_at)
@@ -1153,10 +1197,16 @@ export async function op_marcar_asistencia_qr(
         "UPDATE attendances SET status = 'en_permiso', updated_at = ? WHERE id = ?"
       ).bind(lima.isoLima, existing.id),
     ]);
-    return { specialistName: spec.full_name, action: "pausa_inicio", time: lima.timeStr, reason };
+    return {
+      specialistName: spec.full_name,
+      action: "pausa_inicio",
+      autoDetected,
+      time: lima.timeStr,
+      reason,
+    };
   }
 
-  if (input.action === "pausa_fin") {
+  if (resolvedAction === "pausa_fin") {
     const openBreak = await env.DB.prepare(
       "SELECT * FROM attendance_breaks WHERE attendance_id = ? AND end_time IS NULL ORDER BY created_at DESC LIMIT 1"
     )
@@ -1180,6 +1230,7 @@ export async function op_marcar_asistencia_qr(
     return {
       specialistName: spec.full_name,
       action: "pausa_fin",
+      autoDetected,
       time: lima.timeStr,
       breakMinutes: dur,
       totalAbsenceMinutes: newAbsence,
@@ -1187,8 +1238,8 @@ export async function op_marcar_asistencia_qr(
   }
 
   // Salida definitiva o salida de emergencia
-  const isEmergency = input.action === "emergencia";
-  if (isEmergency && !input.notes?.trim() && !input.reason?.trim()) {
+  const isEmergency = resolvedAction === "emergencia";
+  if (isEmergency && !input.notes?.trim() && !resolvedReason?.toString().trim()) {
     throw new AppError("Debes especificar el motivo de la salida de emergencia.", 400);
   }
 
@@ -1253,7 +1304,8 @@ export async function op_marcar_asistencia_qr(
   await env.DB.batch(stmts);
   return {
     specialistName: spec.full_name,
-    action: input.action,
+    action: resolvedAction,
+    autoDetected,
     time: lima.timeStr,
     ...metrics,
   };

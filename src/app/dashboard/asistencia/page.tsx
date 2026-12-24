@@ -7,6 +7,7 @@ import {
   Check,
   Clock,
   Copy,
+  Download,
   FileText,
   History,
   Pencil,
@@ -17,6 +18,8 @@ import {
   RotateCcw,
   Search,
   ShieldAlert,
+  SlidersHorizontal,
+  Sparkles,
   UserCheck,
   X,
 } from "lucide-react";
@@ -113,6 +116,13 @@ function computeNetWorkedMinutes(a: AttendanceRow): number {
   return Math.max(0, gross - Math.max(0, Number(a.absence_minutes || 0)));
 }
 
+function getInitials(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "BB";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
 function formatLivePauseElapsed(startHHMM: string, nowSecOfDay: number): string {
   const startSec = timeToMinutes(startHHMM) * 60;
   const diff = Math.max(0, nowSecOfDay - startSec);
@@ -144,15 +154,23 @@ export default function AsistenciaPage() {
     return (parts[0] || 0) * 3600 + (parts[1] || 0) * 60 + (parts[2] || 0);
   });
 
-  // Marcación QR en Recepción
+  // Marcación QR en Recepción (Modo Kiosco Auto-Detección por defecto)
   const [qrInput, setQrInput] = useState("");
   const qrInitializedRef = useRef(false);
+  const [kioskManualMode, setKioskManualMode] = useState(false);
   const [action, setAction] = useState<
     "entrada" | "pausa_inicio" | "pausa_fin" | "salida" | "emergencia"
   >("entrada");
   const [breakReason, setBreakReason] = useState<BreakReason>("almuerzo");
   const [emergencyReason, setEmergencyReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [liveTimeStr, setLiveTimeStr] = useState(() => getLimaNow().isoLima.slice(11, 19));
+  const [lastScanCard, setLastScanCard] = useState<{
+    tone: "green" | "sky" | "rose";
+    title: string;
+    subtitle: string;
+    time: string;
+  } | null>(null);
 
   // Escáner Cámara (móvil + PC/monitor)
   const [cameraOn, setCameraOn] = useState(false);
@@ -209,21 +227,17 @@ export default function AsistenciaPage() {
     return Array.from(set).sort();
   }, [allSpecialists]);
 
-  // Tick cada segundo SOLO si hay alguien en pausa abierta hoy
-  const hasOpenBreak = useMemo(
-    () => attendances.some((a) => a.breaks?.some((b) => !b.end_time)),
-    [attendances]
-  );
-
+  // Reloj en vivo de Lima (1s) para el Kiosco QR y pausas en curso
   useEffect(() => {
-    if (!hasOpenBreak) return;
     const id = setInterval(() => {
       const now = getLimaNow();
-      const parts = now.isoLima.slice(11, 19).split(":").map(Number);
+      const timeFull = now.isoLima.slice(11, 19);
+      setLiveTimeStr(timeFull);
+      const parts = timeFull.split(":").map(Number);
       setNowSecOfDay((parts[0] || 0) * 3600 + (parts[1] || 0) * 60 + (parts[2] || 0));
     }, 1000);
     return () => clearInterval(id);
-  }, [hasOpenBreak]);
+  }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -294,6 +308,7 @@ export default function AsistenciaPage() {
         setFeedback({ type: "err", text: "Selecciona o escanea un código QR válido." });
         return;
       }
+      const actionToSend = kioskManualMode ? action : "auto";
       setSubmitting(true);
       setFeedback(null);
       try {
@@ -302,28 +317,82 @@ export default function AsistenciaPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             qrOrSpecialistId: trimmed,
-            action,
-            reason: action === "pausa_inicio" ? breakReason : undefined,
-            notes: action === "emergencia" ? emergencyReason : undefined,
+            action: actionToSend,
+            reason: actionToSend === "pausa_inicio" ? breakReason : undefined,
+            notes: actionToSend === "emergencia" ? emergencyReason : undefined,
           }),
         });
         const data = (await res.json()) as { error?: string; result?: any };
         if (!res.ok) {
-          setFeedback({ type: "err", text: data.error || "No se pudo registrar la marcación." });
+          const errMsg = data.error || "No se pudo registrar la marcación.";
+          setFeedback({ type: "err", text: errMsg });
+          setLastScanCard({
+            tone: "rose",
+            title: "No se pudo registrar",
+            subtitle: errMsg,
+            time: getLimaNow().timeStr,
+          });
           return;
         }
         setEmergencyReason("");
+        const resolved = String(data.result?.action || actionToSend);
+        const specName = String(data.result?.specialistName || "Colaboradora");
+        const timeMark = String(data.result?.time || getLimaNow().timeStr);
+
+        let title = `${specName} · Marcación registrada`;
+        let subtitle = `Acción: ${resolved.replace("_", " ").toUpperCase()}`;
+        let tone: "green" | "sky" | "rose" = "green";
+
+        if (resolved === "entrada") {
+          title = `¡Bienvenida, ${specName.split(" ")[0]}!`;
+          subtitle =
+            Number(data.result?.tardyMinutes || 0) > 0
+              ? `Entrada registrada (${formatDurationExtended(Number(data.result.tardyMinutes))} tardanza)`
+              : "Entrada registrada puntual";
+          tone = "green";
+        } else if (resolved === "pausa_inicio") {
+          const rLabel = BREAK_REASON_LABELS[String(data.result?.reason || "almuerzo")] || "Permiso";
+          title = `${specName.split(" ")[0]} · ${rLabel} iniciado`;
+          subtitle = "Vuelve a escanear tu QR al regresar";
+          tone = "sky";
+        } else if (resolved === "pausa_fin") {
+          title = `¡De vuelta, ${specName.split(" ")[0]}!`;
+          subtitle = `Permiso cerrado (${formatDurationExtended(Number(data.result?.breakMinutes || 0))})`;
+          tone = "sky";
+        } else if (resolved === "salida") {
+          title = `¡Hasta mañana, ${specName.split(" ")[0]}!`;
+          subtitle = "Salida definitiva registrada";
+          tone = "green";
+        } else if (resolved === "emergencia") {
+          title = `${specName.split(" ")[0]} · Salida de Emergencia`;
+          subtitle = "Registrada con motivo en historial";
+          tone = "rose";
+        }
+
+        setLastScanCard({ tone, title, subtitle, time: timeMark });
         setFeedback({
           type: "ok",
-          text: `${data.result.specialistName}: ${action.replace("_", " ").toUpperCase()} registrada a las ${data.result.time}.`,
+          text: `${specName}: ${resolved.replace("_", " ").toUpperCase()} registrada a las ${timeMark}.`,
         });
         void loadData();
       } finally {
         setSubmitting(false);
       }
     },
-    [action, breakReason, emergencyReason, loadData]
+    [kioskManualMode, action, breakReason, emergencyReason, loadData]
   );
+
+  // Estado en vivo de hoy por especialista para las tarjetas de Equipo Activo
+  const todayStr = getLimaNow().dateStr;
+  const todayStatusBySpec = useMemo(() => {
+    const map = new Map<string, AttendanceRow>();
+    for (const a of attendances) {
+      if (a.work_date === todayStr) {
+        map.set(a.specialist_id, a);
+      }
+    }
+    return map;
+  }, [attendances, todayStr]);
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
@@ -872,15 +941,37 @@ export default function AsistenciaPage() {
       {/* ==================================================================== */}
       {activeTab === "marcacion" && (
         <div className="space-y-5">
-          {/* Bloque 1: Panel Ejecutivo de Marcación QR (Ancho Completo) */}
+          {/* Bloque 1: Kiosco QR Inteligente (Auto-Detección 1 Escaneo) */}
           <div className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
             <div className="rounded-[18px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e5dac9] pb-3">
-                <h2 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-ink flex items-center gap-2">
-                  <QrCode className="w-4 h-4 text-plum shrink-0" />
-                  Marcación Rápida por QR (Cámara Móvil / PC / Pistola USB)
-                </h2>
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-plum/10 text-plum flex items-center justify-center">
+                    <Sparkles className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-ink">
+                      Kiosco QR Inteligente — 1 Solo Escaneo
+                    </h2>
+                    <p className="text-[11px] text-sub">
+                      Detecta automáticamente Entrada, Almuerzo, Regreso o Salida según estado y horario
+                    </p>
+                  </div>
+                </div>
+
                 <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setKioskManualMode((prev) => !prev)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 border transition cursor-pointer ${
+                      kioskManualMode
+                        ? "bg-amber-50 border-amber-300 text-amber-800"
+                        : "bg-paper border-line text-sub hover:text-plum hover:border-plum"
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    {kioskManualMode ? "Volver a Automático" : "Permiso especial / Emergencia"}
+                  </button>
                   {cameraOn && (
                     <button
                       type="button"
@@ -896,143 +987,231 @@ export default function AsistenciaPage() {
                   <button
                     type="button"
                     onClick={() => setCameraOn((prev) => !prev)}
-                    className={`px-3.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                    className={`px-4 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
                       cameraOn
                         ? "bg-rose-600 text-white"
                         : "bg-plum text-paper hover:bg-plum-soft"
                     }`}
                   >
                     <Camera className="w-3.5 h-3.5 shrink-0" />
-                    {cameraOn ? "Cerrar cámara" : "Escanear con Cámara"}
+                    {cameraOn ? "Cerrar cámara" : "Activar Cámara QR"}
                   </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                {/* Columna Izquierda: Colaboradora + Input QR + Visor Cámara */}
-                <div className="lg:col-span-5 space-y-3 text-xs">
-                  {cameraOn && (
-                    <div className="relative rounded-xl overflow-hidden bg-black border border-line">
-                      <video ref={videoRef} className="w-full h-52 object-cover" muted playsInline />
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                {/* Izquierda: Reloj Lima + Visor Cámara + Escáner USB / Selector */}
+                <div className="lg:col-span-6 space-y-3 text-xs">
+                  {cameraOn ? (
+                    <div className="relative rounded-2xl overflow-hidden bg-black border border-line">
+                      <video ref={videoRef} className="w-full h-56 object-cover" muted playsInline />
                       <canvas ref={canvasRef} className="hidden" />
                       <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                        <div className="w-36 h-36 border-2 border-emerald-400/90 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.32)]" />
+                        <div className="w-40 h-40 border-2 border-emerald-400/90 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.34)]" />
                       </div>
-                      <div className="absolute bottom-2 left-2 right-2 text-center text-[10px] text-white/90 bg-black/50 rounded-lg py-1">
-                        Enfoca el fotocheck QR (móvil o webcam)
+                      <div className="absolute bottom-2.5 left-3 right-3 text-center text-[11px] text-white/95 bg-black/55 rounded-xl py-1.5">
+                        Muestra tu QR frente a la cámara — se registrará automáticamente
                       </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl bg-gradient-to-br from-[#faf5ee] to-[#f4ece2] border border-[#e3d5c3] p-4 flex items-center justify-between gap-4">
+                      <div>
+                        <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-sub">
+                          Hora Oficial · Lima, Perú
+                        </div>
+                        <div className="font-display text-3xl sm:text-4xl text-ink tabular-nums mt-0.5">
+                          {liveTimeStr}
+                        </div>
+                        <div className="text-[11px] text-plum-soft mt-0.5">{todayStr}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCameraOn(true)}
+                        className="px-4 py-3 rounded-2xl bg-plum hover:bg-plum-soft text-paper text-xs font-medium flex flex-col items-center gap-1 shadow-soft cursor-pointer shrink-0"
+                      >
+                        <Camera className="w-5 h-5" />
+                        <span>Escanear QR</span>
+                      </button>
                     </div>
                   )}
 
-                  <div>
-                    <label className="text-sub block mb-1 font-medium">
-                      1. Selecciona Colaboradora
-                    </label>
-                    <select
-                      value={qrInput}
-                      onChange={(e) => setQrInput(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-paper border border-line text-ink font-medium"
-                    >
-                      {activeSpecialists.length === 0 ? (
-                        <option value="">Sin colaboradoras activas</option>
-                      ) : (
-                        activeSpecialists.map((sp) => (
-                          <option key={sp.id} value={sp.qr_code}>
-                            {sp.full_name} — {sp.specialty}
-                          </option>
-                        ))
-                      )}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="text-sub block mb-1 font-medium">
-                      O escanea código QR (pistola USB + Enter)
-                    </label>
-                    <input
-                      type="text"
-                      value={qrInput}
-                      onChange={(e) => setQrInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          void submitQrAction(qrInput);
-                        }
-                      }}
-                      placeholder="Ej. BELLPRO-QR-..."
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-paper border border-line font-mono text-plum-soft"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="text-[11px] text-sub block mb-1 font-medium">
+                        Marcación rápida por nombre
+                      </label>
+                      <select
+                        value={qrInput}
+                        onChange={(e) => setQrInput(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl bg-paper border border-line text-ink font-medium"
+                      >
+                        {activeSpecialists.length === 0 ? (
+                          <option value="">Sin colaboradoras activas</option>
+                        ) : (
+                          activeSpecialists.map((sp) => (
+                            <option key={sp.id} value={sp.qr_code}>
+                              {sp.full_name}
+                            </option>
+                          ))
+                        )}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-sub block mb-1 font-medium">
+                        Lector USB (escanea + Enter)
+                      </label>
+                      <input
+                        type="text"
+                        value={qrInput}
+                        onChange={(e) => setQrInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void submitQrAction(qrInput);
+                          }
+                        }}
+                        placeholder="Listo para lector QR USB..."
+                        className="w-full px-3 py-2.5 rounded-xl bg-paper border border-line font-mono text-plum-soft"
+                      />
+                    </div>
                   </div>
                 </div>
 
-                {/* Columna Derecha: Botones de Acción + Confirmar */}
-                <div className="lg:col-span-7 space-y-3 text-xs">
-                  <div className="text-sub font-medium">2. Tipo de Marcación</div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {(
-                      [
-                        { id: "entrada", label: "Entrada" },
-                        { id: "salida", label: "Salida Definitiva" },
-                        { id: "pausa_inicio", label: "Iniciar Permiso" },
-                        { id: "pausa_fin", label: "Fin de Permiso" },
-                        { id: "emergencia", label: "Salida de Emergencia" },
-                      ] as const
-                    ).map((btn) => (
+                {/* Derecha: Estado Auto-Detección / Confirmación en Vivo o Modo Manual */}
+                <div className="lg:col-span-6 flex flex-col justify-between gap-3 text-xs">
+                  {!kioskManualMode ? (
+                    <>
+                      {lastScanCard ? (
+                        <div
+                          className={`rounded-2xl p-4 border transition-all ${
+                            lastScanCard.tone === "green"
+                              ? "bg-emerald-50/85 border-emerald-300 text-emerald-900"
+                              : lastScanCard.tone === "sky"
+                                ? "bg-sky-50/85 border-sky-300 text-sky-900"
+                                : "bg-rose-50/85 border-rose-300 text-rose-900"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-semibold uppercase tracking-[0.2em] opacity-75">
+                              Última marcación
+                            </span>
+                            <span className="font-mono font-semibold text-xs">
+                              {lastScanCard.time}
+                            </span>
+                          </div>
+                          <div className="font-display text-2xl mt-1">{lastScanCard.title}</div>
+                          <div className="text-xs opacity-85 mt-0.5">{lastScanCard.subtitle}</div>
+                        </div>
+                      ) : (
+                        <div className="rounded-2xl p-4 bg-paper border border-dashed border-[#d8c7b0] space-y-2.5">
+                          <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-plum">
+                            Flujo Automático Inteligente
+                          </div>
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                            <div className="p-2 rounded-xl bg-[#fffdfb] border border-line text-center">
+                              <div className="font-semibold text-[#15803d]">1. Entrada</div>
+                              <div className="text-[10px] text-sub">1er escaneo</div>
+                            </div>
+                            <div className="p-2 rounded-xl bg-[#fffdfb] border border-line text-center">
+                              <div className="font-semibold text-sky-700">2. Almuerzo</div>
+                              <div className="text-[10px] text-sub">12:00 – 15:30</div>
+                            </div>
+                            <div className="p-2 rounded-xl bg-[#fffdfb] border border-line text-center">
+                              <div className="font-semibold text-sky-700">3. Regreso</div>
+                              <div className="text-[10px] text-sub">Cierra pausa</div>
+                            </div>
+                            <div className="p-2 rounded-xl bg-[#fffdfb] border border-line text-center">
+                              <div className="font-semibold text-plum">4. Salida</div>
+                              <div className="text-[10px] text-sub">Fin de turno</div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
                       <button
-                        key={btn.id}
                         type="button"
-                        onClick={() => setAction(btn.id)}
-                        className={`py-2.5 px-3 rounded-xl font-medium transition cursor-pointer ${
-                          btn.id === "emergencia" ? "col-span-2 sm:col-span-2" : ""
-                        } ${
-                          action === btn.id
-                            ? btn.id === "emergencia"
-                              ? "bg-rose-600 text-white shadow-xs"
-                              : btn.id === "entrada"
-                                ? "bg-[#15803d] text-white shadow-xs"
-                                : "bg-plum text-paper shadow-xs"
-                            : btn.id === "emergencia"
-                              ? "bg-rose-50/70 border border-rose-200 text-rose-700 hover:bg-rose-50"
-                              : "bg-paper border border-line text-body hover:border-line-strong"
-                        }`}
+                        disabled={submitting}
+                        onClick={() => void submitQrAction(qrInput)}
+                        className="w-full py-3.5 rounded-2xl bg-[#15803d] hover:bg-emerald-700 disabled:opacity-60 text-white font-semibold text-sm tracking-wide shadow-soft flex items-center justify-center gap-2 cursor-pointer"
                       >
-                        {btn.label}
+                        <Sparkles className="w-4 h-4" />
+                        {submitting
+                          ? "Procesando marcación..."
+                          : "Marcar Asistencia Automática Ahora"}
                       </button>
-                    ))}
-                  </div>
+                    </>
+                  ) : (
+                    <div className="space-y-3 rounded-2xl p-4 bg-amber-50/40 border border-amber-200/80">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-900">
+                        Modo Manual (Permisos especiales / Emergencia)
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {(
+                          [
+                            { id: "entrada", label: "Entrada" },
+                            { id: "salida", label: "Salida Definitiva" },
+                            { id: "pausa_inicio", label: "Iniciar Permiso" },
+                            { id: "pausa_fin", label: "Fin de Permiso" },
+                            { id: "emergencia", label: "Salida de Emergencia" },
+                          ] as const
+                        ).map((btn) => (
+                          <button
+                            key={btn.id}
+                            type="button"
+                            onClick={() => setAction(btn.id)}
+                            className={`py-2 px-2.5 rounded-xl font-medium transition cursor-pointer ${
+                              btn.id === "emergencia" ? "col-span-2" : ""
+                            } ${
+                              action === btn.id
+                                ? btn.id === "emergencia"
+                                  ? "bg-rose-600 text-white"
+                                  : btn.id === "entrada"
+                                    ? "bg-[#15803d] text-white"
+                                    : "bg-plum text-paper"
+                                : btn.id === "emergencia"
+                                  ? "bg-rose-50 border border-rose-200 text-rose-700"
+                                  : "bg-[#fffdfb] border border-line text-body"
+                            }`}
+                          >
+                            {btn.label}
+                          </button>
+                        ))}
+                      </div>
 
-                  {action === "pausa_inicio" && (
-                    <select
-                      value={breakReason}
-                      onChange={(e) => setBreakReason(e.target.value as BreakReason)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-paper border border-line text-xs text-ink"
-                    >
-                      <option value="almuerzo">Motivo del permiso: Almuerzo</option>
-                      <option value="medico">Motivo del permiso: Médico</option>
-                      <option value="personal">Motivo del permiso: Personal</option>
-                      <option value="familiar">Motivo del permiso: Familiar</option>
-                      <option value="otros">Motivo del permiso: Otros</option>
-                    </select>
+                      {action === "pausa_inicio" && (
+                        <select
+                          value={breakReason}
+                          onChange={(e) => setBreakReason(e.target.value as BreakReason)}
+                          className="w-full px-3 py-2 rounded-xl bg-[#fffdfb] border border-line text-xs text-ink"
+                        >
+                          <option value="almuerzo">Motivo: Almuerzo</option>
+                          <option value="medico">Motivo: Médico</option>
+                          <option value="personal">Motivo: Personal</option>
+                          <option value="familiar">Motivo: Familiar</option>
+                          <option value="otros">Motivo: Otros</option>
+                        </select>
+                      )}
+
+                      {action === "emergencia" && (
+                        <input
+                          type="text"
+                          value={emergencyReason}
+                          onChange={(e) => setEmergencyReason(e.target.value)}
+                          placeholder="Motivo obligatorio de salida de emergencia..."
+                          className="w-full px-3 py-2 rounded-xl bg-[#fffdfb] border border-rose-300 text-xs text-ink"
+                        />
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => void submitQrAction(qrInput)}
+                        className="w-full py-2.5 rounded-xl bg-plum hover:bg-plum-soft disabled:opacity-60 text-paper font-semibold text-xs cursor-pointer"
+                      >
+                        {submitting ? "Registrando..." : "Registrar Acción Manual"}
+                      </button>
+                    </div>
                   )}
-
-                  {action === "emergencia" && (
-                    <input
-                      type="text"
-                      value={emergencyReason}
-                      onChange={(e) => setEmergencyReason(e.target.value)}
-                      placeholder="Motivo obligatorio de salida de emergencia..."
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-paper border border-rose-300 text-xs text-ink"
-                    />
-                  )}
-
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => void submitQrAction(qrInput)}
-                    className="w-full py-3 rounded-xl bg-[#15803d] hover:bg-emerald-700 disabled:opacity-60 text-white font-semibold text-xs tracking-wide shadow-soft cursor-pointer"
-                  >
-                    {submitting ? "Registrando marcación..." : "Registrar Marcación Ahora"}
-                  </button>
                 </div>
               </div>
             </div>
@@ -1237,14 +1416,19 @@ export default function AsistenciaPage() {
             </div>
           </div>
 
-          {/* Bloque 3: Directorio de Equipo y Fotochecks QR */}
+          {/* Bloque 3: Tarjetas Modernas de Equipo Activo y Credenciales QR */}
           <div className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
-            <div className="rounded-[18px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-5 space-y-3">
+            <div className="rounded-[18px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-ink flex items-center gap-2">
-                  <UserCheck className="w-4 h-4 text-plum" />
-                  Equipo Activo y Fotochecks QR ({activeSpecialists.length})
-                </h2>
+                <div>
+                  <h2 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-ink flex items-center gap-2">
+                    <UserCheck className="w-4 h-4 text-plum" />
+                    Equipo Activo y Credenciales QR ({activeSpecialists.length})
+                  </h2>
+                  <p className="text-[11px] text-sub mt-0.5">
+                    Estado en vivo del día · Descarga o imprime el fotocheck QR de cada colaboradora
+                  </p>
+                </div>
                 {userRole === "admin" && archivedSpecialists.length > 0 && (
                   <button
                     type="button"
@@ -1258,70 +1442,121 @@ export default function AsistenciaPage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {activeSpecialists.map((sp) => (
-                  <div
-                    key={sp.id}
-                    className="p-3 rounded-xl bg-paper border border-line flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedSpecId(sp.id);
-                          setActiveTab("nomina");
-                        }}
-                        className="font-semibold text-ink hover:text-plum truncate block text-left cursor-pointer"
-                      >
-                        {sp.full_name}
-                      </button>
-                      <div className="text-[11px] text-sub truncate">{sp.specialty}</div>
-                      <div className="text-[10px] font-mono text-plum-soft truncate">{sp.qr_code}</div>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setBadgeSpec(sp)}
-                        title="Ver e imprimir Fotocheck QR"
-                        className="px-2.5 py-1.5 rounded-lg bg-card border border-line text-[11px] text-plum hover:border-plum flex items-center gap-1 cursor-pointer"
-                      >
-                        <QrCode className="w-3.5 h-3.5" />
-                        QR
-                      </button>
-                      {userRole === "admin" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+                {activeSpecialists.map((sp) => {
+                  const todayAtt = todayStatusBySpec.get(sp.id);
+                  const liveState = !todayAtt
+                    ? {
+                        label: "Sin marcar hoy",
+                        dot: "bg-stone-300",
+                        badge: "bg-stone-100 text-stone-600",
+                      }
+                    : todayAtt.check_out
+                      ? {
+                          label: `Cerró · ${todayAtt.check_out}`,
+                          dot: "bg-plum",
+                          badge: "bg-purple-50 text-plum",
+                        }
+                      : todayAtt.status === "en_permiso"
+                        ? {
+                            label: "En permiso",
+                            dot: "bg-sky-500 animate-pulse",
+                            badge: "bg-sky-50 text-sky-700",
+                          }
+                        : {
+                            label: `En turno · ${todayAtt.check_in}`,
+                            dot: "bg-emerald-500 animate-pulse",
+                            badge: "bg-emerald-50 text-emerald-700",
+                          };
+
+                  return (
+                    <div
+                      key={sp.id}
+                      className="rounded-2xl bg-gradient-to-b from-[#fffdfb] to-[#faf4ec] border border-[#e3d5c3] p-4 flex flex-col justify-between gap-3.5 shadow-xs hover:border-[#c9b496] transition-all"
+                    >
+                      {/* Cabecera: Avatar + Estado en vivo + Archivar discreto */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-plum to-[#7a4b68] text-paper font-display text-sm flex items-center justify-center shrink-0 shadow-xs">
+                            {getInitials(sp.full_name)}
+                          </div>
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-medium whitespace-nowrap ${liveState.badge}`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full ${liveState.dot}`} />
+                            {liveState.label}
+                          </span>
+                        </div>
+                        {userRole === "admin" && (
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleSpecialist(sp)}
+                            title="Archivar especialista (conserva historial)"
+                            className="p-1.5 rounded-lg text-sub/70 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer shrink-0"
+                          >
+                            <Archive className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Cuerpo: Nombre completo sin encimamientos + Área */}
+                      <div className="space-y-1">
+                        <div className="font-semibold text-sm text-ink leading-snug break-words">
+                          {sp.full_name}
+                        </div>
+                        <div>
+                          <span className="inline-block px-2 py-0.5 rounded-md bg-[#f2e8dc] text-[#6d4c3d] text-[10px] font-medium">
+                            {sp.specialty}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Pie: 2 acciones limpias */}
+                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#ece0d1]">
                         <button
                           type="button"
-                          onClick={() => void handleToggleSpecialist(sp)}
-                          title="Archivar especialista (conserva historial)"
-                          className="p-1.5 rounded-lg bg-card border border-line text-sub hover:text-rose-600 hover:border-rose-300 cursor-pointer"
+                          onClick={() => setBadgeSpec(sp)}
+                          className="py-1.5 px-2.5 rounded-xl bg-plum text-paper hover:bg-plum-soft text-[11px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
                         >
-                          <Archive className="w-3.5 h-3.5" />
+                          <QrCode className="w-3.5 h-3.5" />
+                          Fotocheck QR
                         </button>
-                      )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedSpecId(sp.id);
+                            setActiveTab("nomina");
+                          }}
+                          className="py-1.5 px-2.5 rounded-xl bg-[#fffdfb] border border-[#d8c7b0] text-ink hover:border-plum hover:text-plum text-[11px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          Nómina
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
 
                 {showArchivedSpecs &&
                   archivedSpecialists.map((sp) => (
                     <div
                       key={sp.id}
-                      className="p-3 rounded-xl bg-stone-100/80 border border-dashed border-line flex items-center justify-between gap-2 text-xs opacity-85"
+                      className="rounded-2xl bg-stone-100/80 border border-dashed border-line p-4 flex flex-col justify-between gap-3 text-xs opacity-85"
                     >
-                      <div className="min-w-0">
-                        <div className="font-medium text-sub truncate">
-                          {sp.full_name} (Archivada)
+                      <div>
+                        <div className="font-medium text-sub leading-snug">
+                          {sp.full_name}
                         </div>
-                        <div className="text-[11px] text-sub truncate">{sp.specialty}</div>
+                        <div className="text-[11px] text-sub mt-0.5">{sp.specialty} · Archivada</div>
                       </div>
                       {userRole === "admin" && (
                         <button
                           type="button"
                           onClick={() => void handleToggleSpecialist(sp)}
-                          className="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-300 text-[11px] text-emerald-800 flex items-center gap-1 shrink-0 cursor-pointer"
+                          className="w-full py-1.5 rounded-xl bg-emerald-50 border border-emerald-300 text-[11px] text-emerald-800 font-medium flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <RotateCcw className="w-3 h-3" />
-                          Reactivar
+                          Reactivar colaboradora
                         </button>
                       )}
                     </div>
@@ -1816,14 +2051,26 @@ export default function AsistenciaPage() {
               <div className="text-xs text-faint">{badgeSpec.specialty}</div>
               <div className="font-mono text-[11px]">{badgeSpec.qr_code}</div>
             </div>
-            <button
-              type="button"
-              onClick={handlePrintBadge}
-              className="w-full py-2.5 rounded-xl bg-plum text-paper font-medium text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Printer className="w-4 h-4" />
-              Imprimir Fotocheck
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              {badgeUrl && (
+                <a
+                  href={badgeUrl}
+                  download={`QR-${badgeSpec.full_name.replace(/\s+/g, "_")}.png`}
+                  className="py-2.5 rounded-xl bg-paper border border-line hover:border-plum text-ink font-medium text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-4 h-4 text-plum" />
+                  Descargar PNG
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={handlePrintBadge}
+                className="py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                Imprimir
+              </button>
+            </div>
           </div>
         </div>
       )}
