@@ -1260,6 +1260,183 @@ export async function op_marcar_asistencia_qr(
 }
 
 // ============================================================================
+// 6B. op_ajustar_asistencia_manual (Solo Admin, auditable)
+// ============================================================================
+export async function op_ajustar_asistencia_manual(
+  env: AppEnv,
+  input: {
+    attendanceId?: string;
+    specialistId: string;
+    workDate: string;
+    checkIn: string;
+    checkOut?: string | null;
+    absenceMinutes?: number;
+    statusOverride?: "presente" | "tardanza" | "en_permiso" | "salida_emergencia" | "falta";
+    notes: string;
+  }
+) {
+  const notes = String(input.notes || "").trim().slice(0, 300);
+  if (notes.length < 3) {
+    throw new AppError("Debes ingresar una observación obligatoria (mín. 3 caracteres) para el ajuste.", 400);
+  }
+  if (!isValidIsoDate(input.workDate)) {
+    throw new AppError("Fecha de registro inválida (formato YYYY-MM-DD).", 400);
+  }
+  if (!isValidTimeHHMM(input.checkIn)) {
+    throw new AppError("Hora de entrada inválida (formato HH:MM).", 400);
+  }
+  const checkOut = input.checkOut && String(input.checkOut).trim() ? String(input.checkOut).trim() : null;
+  if (checkOut && !isValidTimeHHMM(checkOut)) {
+    throw new AppError("Hora de salida inválida (formato HH:MM).", 400);
+  }
+  if (checkOut && timeToMinutes(checkOut) < timeToMinutes(input.checkIn)) {
+    throw new AppError("La hora de salida no puede ser anterior a la hora de entrada.", 400);
+  }
+
+  const spec = await env.DB.prepare("SELECT * FROM specialists WHERE id = ?")
+    .bind(String(input.specialistId || "").trim())
+    .first<any>();
+  if (!spec) {
+    throw new AppError("Especialista no encontrada.", 404);
+  }
+
+  const [attSettings, bonusSettings] = await Promise.all([
+    getCachedAttendanceSettings(env),
+    getCachedBonusSettings(env),
+  ]);
+  const lima = getLimaNow();
+  const shift = getShiftForDate(attSettings, input.workDate, bonusSettings);
+
+  let existing: any = null;
+  if (input.attendanceId) {
+    existing = await env.DB.prepare("SELECT * FROM attendances WHERE id = ?")
+      .bind(input.attendanceId)
+      .first<any>();
+  }
+  if (!existing) {
+    existing = await env.DB.prepare(
+      "SELECT * FROM attendances WHERE specialist_id = ? AND work_date = ?"
+    )
+      .bind(spec.id, input.workDate)
+      .first<any>();
+  }
+
+  const absenceMinutes = Math.max(
+    0,
+    Math.min(720, Math.round(Number(input.absenceMinutes ?? existing?.absence_minutes ?? 0)))
+  );
+  const punctuality = calculatePunctuality(input.checkIn, shift.entryMinutes, shift.entryTolerance);
+  const metrics = checkOut
+    ? calculateShiftMetrics({
+        checkInTime: input.checkIn,
+        checkOutTime: checkOut,
+        absenceMinutes,
+        officialShiftMinutes: shift.officialShiftMinutes,
+        overtimeStartMinutes: shift.overtimeStartMinutes,
+      })
+    : { netWorkedMinutes: 0, owedMinutes: 0, overtimeMinutes: 0 };
+
+  const allowedStatuses = new Set(["presente", "tardanza", "en_permiso", "salida_emergencia", "falta"]);
+  const finalStatus =
+    input.statusOverride && allowedStatuses.has(input.statusOverride)
+      ? input.statusOverride
+      : punctuality.status;
+
+  const before = existing
+    ? {
+        work_date: existing.work_date,
+        check_in: existing.check_in,
+        check_out: existing.check_out,
+        absence_minutes: Number(existing.absence_minutes || 0),
+        tardy_minutes: Number(existing.tardy_minutes || 0),
+        owed_minutes: Number(existing.owed_minutes || 0),
+        overtime_minutes: Number(existing.overtime_minutes || 0),
+        status: existing.status,
+      }
+    : null;
+
+  const attId = existing ? existing.id : newId("att");
+
+  if (existing) {
+    await env.DB.prepare(
+      `UPDATE attendances
+       SET work_date = ?,
+           check_in = ?,
+           check_out = ?,
+           status = ?,
+           tardy_minutes = ?,
+           absence_minutes = ?,
+           owed_minutes = ?,
+           overtime_minutes = ?,
+           exit_reason = ?,
+           updated_at = ?
+       WHERE id = ?`
+    )
+      .bind(
+        input.workDate,
+        input.checkIn,
+        checkOut,
+        finalStatus,
+        punctuality.tardyMinutes,
+        absenceMinutes,
+        metrics.owedMinutes,
+        metrics.overtimeMinutes,
+        notes,
+        lima.isoLima,
+        attId
+      )
+      .run();
+  } else {
+    await env.DB.prepare(
+      `INSERT INTO attendances (
+        id, specialist_id, work_date, check_in, check_out, status,
+        tardy_minutes, absence_minutes, owed_minutes, overtime_minutes,
+        exit_type, exit_reason, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+      .bind(
+        attId,
+        spec.id,
+        input.workDate,
+        input.checkIn,
+        checkOut,
+        finalStatus,
+        punctuality.tardyMinutes,
+        absenceMinutes,
+        metrics.owedMinutes,
+        metrics.overtimeMinutes,
+        checkOut ? "ajuste_manual" : null,
+        notes,
+        lima.isoLima,
+        lima.isoLima
+      )
+      .run();
+  }
+
+  const after = {
+    work_date: input.workDate,
+    check_in: input.checkIn,
+    check_out: checkOut,
+    absence_minutes: absenceMinutes,
+    tardy_minutes: punctuality.tardyMinutes,
+    owed_minutes: metrics.owedMinutes,
+    overtime_minutes: metrics.overtimeMinutes,
+    status: finalStatus,
+    notes,
+  };
+
+  return {
+    id: attId,
+    specialistId: spec.id,
+    specialistName: spec.full_name,
+    workDate: input.workDate,
+    before,
+    after,
+    notes,
+  };
+}
+
+// ============================================================================
 // 7. op_dashboard_consolidado
 // ============================================================================
 function shiftIsoDate(isoDate: string, deltaDays: number): string {

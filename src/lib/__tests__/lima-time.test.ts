@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   calculatePunctuality,
   calculateShiftMetrics,
+  formatDurationExtended,
   isValidIsoDate,
   isValidTimeHHMM,
   resolvePeriodRange,
@@ -50,5 +51,18 @@ describe("lima-time", () => {
     expect(metrics.netWorkedMinutes).toBe(720);
     expect(metrics.owedMinutes).toBe(0);
     expect(metrics.overtimeMinutes).toBe(20);
+  });
+
+  it("resuelve período anual y formatea duraciones extendidas en días, horas y minutos", () => {
+    const annual = resolvePeriodRange("anual", "2026-07-15");
+    expect(annual).toEqual({
+      startDate: "2026-01-01",
+      endDate: "2026-12-31",
+      label: "Año 2026",
+    });
+    expect(formatDurationExtended(0)).toBe("0m");
+    expect(formatDurationExtended(45)).toBe("45m");
+    expect(formatDurationExtended(135)).toBe("2h 15m");
+    expect(formatDurationExtended(1505)).toBe("1d 1h 5m");
   });
 });

@@ -163,7 +163,7 @@ export function isValidTimeHHMM(timeStr: string): boolean {
 }
 
 export function resolvePeriodRange(
-  period: "diario" | "quincenal" | "mensual" | "rango",
+  period: "diario" | "quincenal" | "mensual" | "anual" | "rango",
   refDate?: string,
   customEnd?: string
 ): { startDate: string; endDate: string; label: string } {
@@ -173,6 +173,14 @@ export function resolvePeriodRange(
   const month = Number(mStr);
   const day = Number(dStr);
   const pad = (n: number) => String(n).padStart(2, "0");
+
+  if (period === "anual") {
+    return {
+      startDate: `${year}-01-01`,
+      endDate: `${year}-12-31`,
+      label: `Año ${year}`,
+    };
+  }
 
   if (period === "rango" && customEnd && isValidIsoDate(customEnd)) {
     const start = today <= customEnd ? today : customEnd;
@@ -222,4 +230,18 @@ export function formatMinutesLabel(minutes: number): string {
   if (h === 0) return `${m}m`;
   if (m === 0) return `${h}h`;
   return `${h}h ${m}m`;
+}
+
+export function formatDurationExtended(minutes: number): string {
+  if (!minutes || minutes <= 0) return "0m";
+  const totalMin = Math.floor(minutes);
+  const days = Math.floor(totalMin / 1440);
+  const remAfterDays = totalMin % 1440;
+  const hours = Math.floor(remAfterDays / 60);
+  const mins = remAfterDays % 60;
+  const parts: string[] = [];
+  if (days > 0) parts.push(`${days}d`);
+  if (hours > 0) parts.push(`${hours}h`);
+  if (mins > 0 || parts.length === 0) parts.push(`${mins}m`);
+  return parts.join(" ");
 }

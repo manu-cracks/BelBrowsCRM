@@ -9,7 +9,7 @@ export type AppointmentServiceStatus = "pendiente" | "en_curso" | "completada";
 export type ProductUseType = "venta" | "consumo_interno" | "mixto";
 export type InventoryMovementType = "INGRESO" | "VENTA" | "CONSUMO_INTERNO" | "AJUSTE";
 export type BreakReason = "almuerzo" | "medico" | "personal" | "familiar" | "otros";
-export type PeriodType = "diario" | "quincenal" | "mensual" | "rango";
+export type PeriodType = "diario" | "quincenal" | "mensual" | "anual" | "rango";
 
 export interface SessionUser {
   id: string;

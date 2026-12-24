@@ -307,6 +307,38 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true });
     }
 
+    if (action === "toggle_specialist") {
+      if (user.role !== "admin") {
+        throw new AppError("Solo la Administradora puede archivar o reactivar especialistas.", 403);
+      }
+      const specialistId = String(body.specialistId || "").trim();
+      if (!specialistId) {
+        throw new AppError("specialistId es obligatorio.", 400);
+      }
+      const nextActive = body.isActive ? 1 : 0;
+      const spec = await env.DB.prepare("SELECT id, full_name FROM specialists WHERE id = ?")
+        .bind(specialistId)
+        .first<{ id: string; full_name: string }>();
+      if (!spec) {
+        throw new AppError("Especialista no encontrada.", 404);
+      }
+      await env.DB.prepare(
+        "UPDATE specialists SET is_active = ?, updated_at = datetime('now') WHERE id = ?"
+      )
+        .bind(nextActive, specialistId)
+        .run();
+      await invalidateKVKeys(env.BELL_PRO_KV, [KV_KEYS.SPECIALISTS_CATALOG]);
+      await recordAuditLog(env.DB, {
+        userId: user.id,
+        action: nextActive ? "catalogs.reactivate_specialist" : "catalogs.archive_specialist",
+        entityType: "specialists",
+        entityId: specialistId,
+        details: { fullName: spec.full_name, isActive: nextActive },
+        request,
+      });
+      return NextResponse.json({ success: true, id: specialistId, isActive: nextActive });
+    }
+
     throw new AppError("Acción no soportada.", 400);
   } catch (err) {
     return handleApiError(err, "catalogs.post", request, "Error actualizando catálogos.");

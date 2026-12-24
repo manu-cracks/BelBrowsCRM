@@ -161,6 +161,22 @@ body {
     box-shadow: none !important;
     font-family: ui-monospace, "Courier New", monospace !important;
   }
+  #payroll-pdf-print-area,
+  #payroll-pdf-print-area * {
+    visibility: visible !important;
+    color: #1c1917 !important;
+  }
+  #payroll-pdf-print-area {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    background: #ffffff !important;
+    padding: 12mm !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
 }
 
 /* Iconografía de línea fina, como en la referencia */

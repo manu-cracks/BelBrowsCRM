@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
+import { recordAuditLog } from "@/lib/audit";
 import { getAppEnv } from "@/lib/cloudflare";
 import { AppError, handleApiError } from "@/lib/http-error";
-import { op_marcar_asistencia_qr } from "@/lib/db/operations";
+import { op_ajustar_asistencia_manual, op_marcar_asistencia_qr } from "@/lib/db/operations";
 import { resolvePeriodRange } from "@/lib/lima-time";
 import type { PeriodType } from "@/lib/types";
 
 export async function GET(request: Request) {
   try {
     const env = await getAppEnv();
-    await requireSession(["admin", "recepcionista"], env.SESSION_SECRET, env.DB);
+    const user = await requireSession(["admin", "recepcionista"], env.SESSION_SECRET, env.DB);
 
     const url = new URL(request.url);
     const period = (url.searchParams.get("period") as PeriodType) || "diario";
@@ -17,14 +18,14 @@ export async function GET(request: Request) {
     const endDate = url.searchParams.get("endDate") || undefined;
     const range = resolvePeriodRange(period, date, endDate);
 
-    const [attRes, breaksRes] = await env.DB.batch([
+    const batchQueries: D1PreparedStatement[] = [
       env.DB.prepare(
-        `SELECT a.*, s.full_name AS specialist_name, s.specialty, s.qr_code
+        `SELECT a.*, s.full_name AS specialist_name, s.specialty, s.qr_code, s.is_active AS specialist_active
          FROM attendances a
          JOIN specialists s ON s.id = a.specialist_id
          WHERE a.work_date BETWEEN ? AND ?
          ORDER BY a.work_date DESC, a.check_in ASC
-         LIMIT 500`
+         LIMIT 2500`
       ).bind(range.startDate, range.endDate),
       env.DB.prepare(
         `SELECT b.*
@@ -32,9 +33,47 @@ export async function GET(request: Request) {
          JOIN attendances a ON a.id = b.attendance_id
          WHERE a.work_date BETWEEN ? AND ?
          ORDER BY b.created_at ASC
-         LIMIT 2000`
+         LIMIT 6000`
       ).bind(range.startDate, range.endDate),
-    ]);
+      env.DB.prepare(
+        `SELECT aps.specialist_id,
+                COUNT(*) AS services_count,
+                COALESCE(SUM(aps.commission_cents), 0) AS total_commission_cents,
+                COALESCE(SUM(aps.price_cents), 0) AS total_revenue_cents
+         FROM appointment_services aps
+         JOIN appointments ap ON ap.id = aps.appointment_id
+         WHERE ap.appointment_date BETWEEN ? AND ?
+           AND ap.status != 'cancelada'
+           AND ap.payment_status = 'total'
+         GROUP BY aps.specialist_id`
+      ).bind(range.startDate, range.endDate),
+      env.DB.prepare(
+        `SELECT id, full_name, specialty, rotation_order, qr_code, phone, is_active
+         FROM specialists
+         ORDER BY is_active DESC, rotation_order ASC, full_name ASC`
+      ),
+    ];
+
+    if (user.role === "admin") {
+      batchQueries.push(
+        env.DB.prepare(
+          `SELECT al.id, al.entity_id, al.details_json, al.created_at,
+                  COALESCE(u.full_name, u.username, 'Admin') AS actor_name
+           FROM audit_logs al
+           LEFT JOIN users u ON u.id = al.user_id
+           WHERE al.action = 'attendance.manual_adjust'
+           ORDER BY al.created_at DESC
+           LIMIT 100`
+        )
+      );
+    }
+
+    const results = await env.DB.batch(batchQueries);
+    const attRes = results[0];
+    const breaksRes = results[1];
+    const commRes = results[2];
+    const allSpecRes = results[3];
+    const adjRes = user.role === "admin" ? results[4] : null;
 
     const breaksByAtt = new Map<string, Record<string, unknown>[]>();
     for (const br of (breaksRes.results ?? []) as Record<string, unknown>[]) {
@@ -49,7 +88,42 @@ export async function GET(request: Request) {
       breaks: breaksByAtt.get(String(a.id)) ?? [],
     }));
 
-    return NextResponse.json({ range, attendances });
+    const commissionsBySpecialist: Record<
+      string,
+      { servicesCount: number; commissionCents: number; revenueCents: number }
+    > = {};
+    for (const row of (commRes.results ?? []) as Record<string, unknown>[]) {
+      commissionsBySpecialist[String(row.specialist_id)] = {
+        servicesCount: Number(row.services_count || 0),
+        commissionCents: Number(row.total_commission_cents || 0),
+        revenueCents: Number(row.total_revenue_cents || 0),
+      };
+    }
+
+    const adjustments = ((adjRes?.results ?? []) as Record<string, unknown>[]).map((r) => {
+      let details: Record<string, unknown> = {};
+      try {
+        details = r.details_json ? JSON.parse(String(r.details_json)) : {};
+      } catch {
+        details = {};
+      }
+      return {
+        id: String(r.id),
+        entityId: String(r.entity_id || ""),
+        actorName: String(r.actor_name || "Admin"),
+        createdAt: String(r.created_at || ""),
+        ...details,
+      };
+    });
+
+    return NextResponse.json({
+      range,
+      userRole: user.role,
+      attendances,
+      allSpecialists: allSpecRes.results ?? [],
+      commissionsBySpecialist,
+      adjustments,
+    });
   } catch (err) {
     return handleApiError(err, "attendance.get", request, "Error consultando asistencia.");
   }
@@ -72,5 +146,47 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true, result });
   } catch (err) {
     return handleApiError(err, "attendance.post", request, "Error procesando marcación QR.");
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const env = await getAppEnv();
+    const user = await requireSession(["admin"], env.SESSION_SECRET, env.DB);
+    const body = (await request.json().catch(() => null)) as Record<string, any> | null;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new AppError("Cuerpo de solicitud inválido.", 400);
+    }
+
+    const result = await op_ajustar_asistencia_manual(env, {
+      attendanceId: body.attendanceId ? String(body.attendanceId) : undefined,
+      specialistId: String(body.specialistId || ""),
+      workDate: String(body.workDate || ""),
+      checkIn: String(body.checkIn || ""),
+      checkOut: body.checkOut ? String(body.checkOut) : null,
+      absenceMinutes: body.absenceMinutes !== undefined ? Number(body.absenceMinutes) : undefined,
+      statusOverride: body.statusOverride,
+      notes: String(body.notes || ""),
+    });
+
+    await recordAuditLog(env.DB, {
+      userId: user.id,
+      action: "attendance.manual_adjust",
+      entityType: "attendances",
+      entityId: result.id,
+      details: {
+        specialistId: result.specialistId,
+        specialistName: result.specialistName,
+        workDate: result.workDate,
+        before: result.before,
+        after: result.after,
+        notes: result.notes,
+      },
+      request,
+    });
+
+    return NextResponse.json({ success: true, result });
+  } catch (err) {
+    return handleApiError(err, "attendance.patch", request, "Error aplicando ajuste manual de asistencia.");
   }
 }
