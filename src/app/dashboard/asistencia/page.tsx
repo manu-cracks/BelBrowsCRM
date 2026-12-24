@@ -253,6 +253,12 @@ export default function AsistenciaPage() {
           setQrInput(actives[0].qr_code);
         }
         setSelectedSpecId((prev) => prev || actives[0]?.id || a.allSpecialists?.[0]?.id || "");
+      } else {
+        const errData = (await attRes.json().catch(() => ({}))) as { error?: string };
+        setFeedback({
+          type: "err",
+          text: errData.error || "No se pudo cargar la asistencia del período.",
+        });
       }
     } finally {
       setLoading(false);
@@ -865,16 +871,16 @@ export default function AsistenciaPage() {
       {/* TAB 1: MARCACIÓN QR E HISTORIAL                                      */}
       {/* ==================================================================== */}
       {activeTab === "marcacion" && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          {/* Panel de Marcación QR */}
-          <div className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft h-fit">
+        <div className="space-y-5">
+          {/* Bloque 1: Panel Ejecutivo de Marcación QR (Ancho Completo) */}
+          <div className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
             <div className="rounded-[18px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-5 space-y-4">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e5dac9] pb-3">
                 <h2 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-ink flex items-center gap-2">
                   <QrCode className="w-4 h-4 text-plum shrink-0" />
-                  Marcación QR
+                  Marcación Rápida por QR (Cámara Móvil / PC / Pistola USB)
                 </h2>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
                   {cameraOn && (
                     <button
                       type="button"
@@ -882,220 +888,159 @@ export default function AsistenciaPage() {
                         setCameraFacing((prev) => (prev === "environment" ? "user" : "environment"))
                       }
                       title="Cambiar cámara (trasera/frontal)"
-                      className="px-2.5 py-1.5 rounded-xl bg-paper border border-line text-[11px] text-body hover:border-plum cursor-pointer"
+                      className="px-3 py-1.5 rounded-xl bg-paper border border-line text-xs text-body hover:border-plum cursor-pointer"
                     >
-                      Cambiar
+                      Cambiar cámara
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setCameraOn((prev) => !prev)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
                       cameraOn
                         ? "bg-rose-600 text-white"
-                        : "bg-plum/10 hover:bg-plum/20 text-plum"
+                        : "bg-plum text-paper hover:bg-plum-soft"
                     }`}
                   >
                     <Camera className="w-3.5 h-3.5 shrink-0" />
-                    {cameraOn ? "Cerrar" : "Escanear"}
+                    {cameraOn ? "Cerrar cámara" : "Escanear con Cámara"}
                   </button>
                 </div>
               </div>
 
-              {cameraOn && (
-                <div className="relative rounded-xl overflow-hidden bg-black border border-line">
-                  <video ref={videoRef} className="w-full h-52 object-cover" muted playsInline />
-                  <canvas ref={canvasRef} className="hidden" />
-                  <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                    <div className="w-36 h-36 border-2 border-emerald-400/90 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.32)]" />
-                  </div>
-                  <div className="absolute bottom-2 left-2 right-2 text-center text-[10px] text-white/90 bg-black/50 rounded-lg py-1">
-                    Enfoca el fotocheck QR (móvil o webcam)
-                  </div>
-                </div>
-              )}
-
-              <div className="space-y-2 text-xs">
-                <label className="text-sub block">Especialista o Código QR (pistola USB + Enter)</label>
-                <select
-                  value={qrInput}
-                  onChange={(e) => setQrInput(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-ink"
-                >
-                  {activeSpecialists.map((sp) => (
-                    <option key={sp.id} value={sp.qr_code}>
-                      {sp.full_name} — {sp.specialty}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="text"
-                  value={qrInput}
-                  onChange={(e) => setQrInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      void submitQrAction(qrInput);
-                    }
-                  }}
-                  placeholder="Escanea QR con pistola USB o escribe código..."
-                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line font-mono text-plum-soft"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                {(
-                  [
-                    { id: "entrada", label: "Entrada", full: false },
-                    { id: "salida", label: "Salida Definitiva", full: false },
-                    { id: "pausa_inicio", label: "Iniciar Permiso", full: false },
-                    { id: "pausa_fin", label: "Fin de Permiso", full: false },
-                    { id: "emergencia", label: "Salida de Emergencia", full: true },
-                  ] as const
-                ).map((btn) => (
-                  <button
-                    key={btn.id}
-                    type="button"
-                    onClick={() => setAction(btn.id)}
-                    className={`py-2 px-2.5 rounded-xl font-medium transition cursor-pointer ${
-                      btn.full ? "col-span-2" : ""
-                    } ${
-                      action === btn.id
-                        ? btn.id === "emergencia"
-                          ? "bg-rose-600 text-white"
-                          : btn.id === "entrada"
-                            ? "bg-[#15803d] text-white"
-                            : "bg-plum text-paper"
-                        : btn.id === "emergencia"
-                          ? "bg-rose-50/70 border border-rose-200 text-rose-700 hover:bg-rose-50"
-                          : "bg-paper border border-line text-body hover:border-line-strong"
-                    }`}
-                  >
-                    {btn.label}
-                  </button>
-                ))}
-              </div>
-
-              {action === "pausa_inicio" && (
-                <select
-                  value={breakReason}
-                  onChange={(e) => setBreakReason(e.target.value as BreakReason)}
-                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
-                >
-                  <option value="almuerzo">Motivo: Almuerzo</option>
-                  <option value="medico">Motivo: Médico</option>
-                  <option value="personal">Motivo: Personal</option>
-                  <option value="familiar">Motivo: Familiar</option>
-                  <option value="otros">Motivo: Otros</option>
-                </select>
-              )}
-
-              {action === "emergencia" && (
-                <input
-                  type="text"
-                  value={emergencyReason}
-                  onChange={(e) => setEmergencyReason(e.target.value)}
-                  placeholder="Motivo obligatorio de emergencia..."
-                  className="w-full px-3 py-2 rounded-xl bg-paper border border-rose-300 text-xs text-ink"
-                />
-              )}
-
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => void submitQrAction(qrInput)}
-                className="w-full py-2.5 rounded-xl bg-[#15803d] hover:bg-emerald-700 disabled:opacity-60 text-white font-medium text-xs cursor-pointer"
-              >
-                {submitting ? "Registrando..." : "Registrar Marcación Ahora"}
-              </button>
-
-              {/* Directorio rápido de Fotochecks QR + Gestión de archivado */}
-              <div className="pt-3 border-t border-line space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-sub uppercase tracking-wider">
-                    Equipo y Fotochecks QR ({activeSpecialists.length})
-                  </span>
-                  {userRole === "admin" && archivedSpecialists.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setShowArchivedSpecs((v) => !v)}
-                      className="text-[10px] text-plum underline cursor-pointer"
-                    >
-                      {showArchivedSpecs
-                        ? "Ocultar archivadas"
-                        : `Ver archivadas (${archivedSpecialists.length})`}
-                    </button>
-                  )}
-                </div>
-
-                <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
-                  {activeSpecialists.map((sp) => (
-                    <div
-                      key={sp.id}
-                      className="flex items-center justify-between gap-2 p-2 rounded-xl bg-paper border border-line text-xs"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-medium text-ink truncate">{sp.full_name}</div>
-                        <div className="text-[10px] text-sub truncate">
-                          {sp.specialty} · <span className="font-mono">{sp.qr_code}</span>
-                        </div>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                {/* Columna Izquierda: Colaboradora + Input QR + Visor Cámara */}
+                <div className="lg:col-span-5 space-y-3 text-xs">
+                  {cameraOn && (
+                    <div className="relative rounded-xl overflow-hidden bg-black border border-line">
+                      <video ref={videoRef} className="w-full h-52 object-cover" muted playsInline />
+                      <canvas ref={canvasRef} className="hidden" />
+                      <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+                        <div className="w-36 h-36 border-2 border-emerald-400/90 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.32)]" />
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => setBadgeSpec(sp)}
-                          title="Ver e imprimir Fotocheck QR"
-                          className="px-2 py-1 rounded-lg bg-card border border-line text-[11px] text-plum hover:border-plum flex items-center gap-1 cursor-pointer"
-                        >
-                          <QrCode className="w-3 h-3" />
-                          QR
-                        </button>
-                        {userRole === "admin" && (
-                          <button
-                            type="button"
-                            onClick={() => void handleToggleSpecialist(sp)}
-                            title="Archivar especialista (conserva historial)"
-                            className="p-1.5 rounded-lg bg-card border border-line text-sub hover:text-rose-600 hover:border-rose-300 cursor-pointer"
-                          >
-                            <Archive className="w-3 h-3" />
-                          </button>
-                        )}
+                      <div className="absolute bottom-2 left-2 right-2 text-center text-[10px] text-white/90 bg-black/50 rounded-lg py-1">
+                        Enfoca el fotocheck QR (móvil o webcam)
                       </div>
                     </div>
-                  ))}
+                  )}
 
-                  {showArchivedSpecs &&
-                    archivedSpecialists.map((sp) => (
-                      <div
-                        key={sp.id}
-                        className="flex items-center justify-between gap-2 p-2 rounded-xl bg-stone-100/80 border border-dashed border-line text-xs opacity-80"
+                  <div>
+                    <label className="text-sub block mb-1 font-medium">
+                      1. Selecciona Colaboradora
+                    </label>
+                    <select
+                      value={qrInput}
+                      onChange={(e) => setQrInput(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-paper border border-line text-ink font-medium"
+                    >
+                      {activeSpecialists.length === 0 ? (
+                        <option value="">Sin colaboradoras activas</option>
+                      ) : (
+                        activeSpecialists.map((sp) => (
+                          <option key={sp.id} value={sp.qr_code}>
+                            {sp.full_name} — {sp.specialty}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-sub block mb-1 font-medium">
+                      O escanea código QR (pistola USB + Enter)
+                    </label>
+                    <input
+                      type="text"
+                      value={qrInput}
+                      onChange={(e) => setQrInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void submitQrAction(qrInput);
+                        }
+                      }}
+                      placeholder="Ej. BELLPRO-QR-..."
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-paper border border-line font-mono text-plum-soft"
+                    />
+                  </div>
+                </div>
+
+                {/* Columna Derecha: Botones de Acción + Confirmar */}
+                <div className="lg:col-span-7 space-y-3 text-xs">
+                  <div className="text-sub font-medium">2. Tipo de Marcación</div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {(
+                      [
+                        { id: "entrada", label: "Entrada" },
+                        { id: "salida", label: "Salida Definitiva" },
+                        { id: "pausa_inicio", label: "Iniciar Permiso" },
+                        { id: "pausa_fin", label: "Fin de Permiso" },
+                        { id: "emergencia", label: "Salida de Emergencia" },
+                      ] as const
+                    ).map((btn) => (
+                      <button
+                        key={btn.id}
+                        type="button"
+                        onClick={() => setAction(btn.id)}
+                        className={`py-2.5 px-3 rounded-xl font-medium transition cursor-pointer ${
+                          btn.id === "emergencia" ? "col-span-2 sm:col-span-2" : ""
+                        } ${
+                          action === btn.id
+                            ? btn.id === "emergencia"
+                              ? "bg-rose-600 text-white shadow-xs"
+                              : btn.id === "entrada"
+                                ? "bg-[#15803d] text-white shadow-xs"
+                                : "bg-plum text-paper shadow-xs"
+                            : btn.id === "emergencia"
+                              ? "bg-rose-50/70 border border-rose-200 text-rose-700 hover:bg-rose-50"
+                              : "bg-paper border border-line text-body hover:border-line-strong"
+                        }`}
                       >
-                        <div className="min-w-0">
-                          <div className="font-medium text-sub truncate">
-                            {sp.full_name} (Archivada)
-                          </div>
-                          <div className="text-[10px] text-sub truncate">{sp.specialty}</div>
-                        </div>
-                        {userRole === "admin" && (
-                          <button
-                            type="button"
-                            onClick={() => void handleToggleSpecialist(sp)}
-                            className="px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-300 text-[10px] text-emerald-800 flex items-center gap-1 cursor-pointer"
-                          >
-                            <RotateCcw className="w-3 h-3" />
-                            Reactivar
-                          </button>
-                        )}
-                      </div>
+                        {btn.label}
+                      </button>
                     ))}
+                  </div>
+
+                  {action === "pausa_inicio" && (
+                    <select
+                      value={breakReason}
+                      onChange={(e) => setBreakReason(e.target.value as BreakReason)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-paper border border-line text-xs text-ink"
+                    >
+                      <option value="almuerzo">Motivo del permiso: Almuerzo</option>
+                      <option value="medico">Motivo del permiso: Médico</option>
+                      <option value="personal">Motivo del permiso: Personal</option>
+                      <option value="familiar">Motivo del permiso: Familiar</option>
+                      <option value="otros">Motivo del permiso: Otros</option>
+                    </select>
+                  )}
+
+                  {action === "emergencia" && (
+                    <input
+                      type="text"
+                      value={emergencyReason}
+                      onChange={(e) => setEmergencyReason(e.target.value)}
+                      placeholder="Motivo obligatorio de salida de emergencia..."
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-paper border border-rose-300 text-xs text-ink"
+                    />
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void submitQrAction(qrInput)}
+                    className="w-full py-3 rounded-xl bg-[#15803d] hover:bg-emerald-700 disabled:opacity-60 text-white font-semibold text-xs tracking-wide shadow-soft cursor-pointer"
+                  >
+                    {submitting ? "Registrando marcación..." : "Registrar Marcación Ahora"}
+                  </button>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Tabla de Historial de Asistencia */}
-          <div className="lg:col-span-2 p-[4px] rounded-[22px] bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
-            <div className="rounded-[18px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-5 space-y-4 overflow-x-auto">
+          {/* Bloque 2: Historial de Asistencia a TODO LO ANCHO (Sin scroll horizontal en desktop) */}
+          <div className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
+            <div className="rounded-[18px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-5 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <h2 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-ink flex items-center gap-2">
                   <Clock className="w-4 h-4 text-plum" />
@@ -1110,13 +1055,13 @@ export default function AsistenciaPage() {
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Buscar colaboradora..."
-                      className="pl-8 pr-3 py-1.5 rounded-xl bg-paper border border-line text-xs text-ink w-44"
+                      className="pl-8 pr-3 py-1.5 rounded-xl bg-paper border border-line text-xs text-ink w-48"
                     />
                   </div>
                   <select
                     value={areaFilter}
                     onChange={(e) => setAreaFilter(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-xl bg-paper border border-line text-xs text-ink"
+                    className="px-3 py-1.5 rounded-xl bg-paper border border-line text-xs text-ink"
                   >
                     <option value="todas">Todas las áreas</option>
                     {uniqueAreas.map((area) => (
@@ -1144,7 +1089,7 @@ export default function AsistenciaPage() {
                     key={pill.id}
                     type="button"
                     onClick={() => setStatusFilter(pill.id)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition cursor-pointer ${
+                    className={`px-3 py-1 rounded-full text-[11px] font-medium transition cursor-pointer ${
                       statusFilter === pill.id
                         ? "bg-plum text-paper"
                         : "bg-paper border border-line text-body hover:border-plum/50"
@@ -1155,21 +1100,21 @@ export default function AsistenciaPage() {
                 ))}
               </div>
 
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto lg:overflow-x-visible">
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-line text-sub">
-                      <th className="py-2.5 pr-3 whitespace-nowrap">Fecha</th>
-                      <th className="py-2.5 px-3 whitespace-nowrap">Especialista / Área</th>
-                      <th className="py-2.5 px-3 whitespace-nowrap">Estado</th>
-                      <th className="py-2.5 px-3 whitespace-nowrap">Entrada — Salida</th>
-                      <th className="py-2.5 px-3 text-right whitespace-nowrap">Jornada Neta</th>
-                      <th className="py-2.5 px-3 text-right whitespace-nowrap">Tardanza</th>
-                      <th className="py-2.5 px-3 text-right whitespace-nowrap">Permisos</th>
-                      <th className="py-2.5 px-3 text-right text-red-700 whitespace-nowrap">Adeudado</th>
-                      <th className="py-2.5 px-3 text-right text-emerald-700 whitespace-nowrap">H. Extra</th>
+                      <th className="py-2.5 pr-2">Fecha</th>
+                      <th className="py-2.5 px-2">Especialista / Área</th>
+                      <th className="py-2.5 px-2">Estado</th>
+                      <th className="py-2.5 px-2">Horario</th>
+                      <th className="py-2.5 px-2 text-right">Jornada Neta</th>
+                      <th className="py-2.5 px-2 text-right">Tardanza</th>
+                      <th className="py-2.5 px-2 text-right">Permisos</th>
+                      <th className="py-2.5 px-2 text-right text-red-700">Adeudado</th>
+                      <th className="py-2.5 px-2 text-right text-emerald-700">H. Extra</th>
                       {userRole === "admin" && (
-                        <th className="py-2.5 pl-2 text-right whitespace-nowrap">Ajuste</th>
+                        <th className="py-2.5 pl-2 text-right">Editar</th>
                       )}
                     </tr>
                   </thead>
@@ -1180,10 +1125,10 @@ export default function AsistenciaPage() {
                           <div className="flex flex-col items-center justify-center gap-2">
                             <Clock className="w-6 h-6 text-sub" />
                             <div className="text-sm font-medium text-ink">
-                              Sin marcaciones que coincidan con el filtro
+                              Sin marcaciones registradas en este período
                             </div>
                             <p className="text-xs text-sub">
-                              Escanea un fotocheck QR o cambia el período / filtros superiores.
+                              Usa el panel superior de Marcación QR o cambia el período / filtros.
                             </p>
                           </div>
                         </td>
@@ -1199,22 +1144,22 @@ export default function AsistenciaPage() {
 
                         return (
                           <tr key={a.id} className="hover:bg-paper/70 transition-colors align-top">
-                            <td className="py-2.5 pr-3 text-sub tabular-nums whitespace-nowrap">
+                            <td className="py-3 pr-2 text-sub tabular-nums whitespace-nowrap">
                               {a.work_date}
                             </td>
-                            <td className="py-2.5 px-3">
+                            <td className="py-3 px-2">
                               <button
                                 type="button"
                                 onClick={() => {
                                   setSelectedSpecId(a.specialist_id);
                                   setActiveTab("nomina");
                                 }}
-                                className="font-medium text-ink hover:text-plum text-left cursor-pointer"
+                                className="font-semibold text-ink hover:text-plum text-left cursor-pointer"
                                 title="Ver nómina individual"
                               >
                                 {a.specialist_name}
                               </button>
-                              <div className="text-[10px] text-sub">{a.specialty}</div>
+                              <div className="text-[11px] text-sub">{a.specialty}</div>
                               {a.breaks && a.breaks.length > 0 && (
                                 <div className="flex flex-wrap gap-1 mt-1">
                                   {a.breaks.map((br) => (
@@ -1231,7 +1176,7 @@ export default function AsistenciaPage() {
                                 </div>
                               )}
                             </td>
-                            <td className="py-2.5 px-3 whitespace-nowrap">
+                            <td className="py-3 px-2">
                               <span
                                 className={`px-2 py-0.5 rounded-full text-[10px] font-medium inline-block ${st.cls}`}
                               >
@@ -1243,32 +1188,35 @@ export default function AsistenciaPage() {
                                 </div>
                               )}
                               {a.exit_reason && (
-                                <div className="text-[10px] text-rose-700 flex items-center gap-1 mt-0.5 max-w-[160px] truncate" title={a.exit_reason}>
+                                <div
+                                  className="text-[10px] text-rose-700 flex items-center gap-1 mt-0.5 max-w-[180px] truncate"
+                                  title={a.exit_reason}
+                                >
                                   <ShieldAlert className="w-3 h-3 shrink-0" />
                                   <span className="truncate">{a.exit_reason}</span>
                                 </div>
                               )}
                             </td>
-                            <td className="py-2.5 px-3 font-mono text-body-strong tabular-nums whitespace-nowrap">
+                            <td className="py-3 px-2 font-mono text-body-strong tabular-nums whitespace-nowrap">
                               {a.check_in} — {a.check_out || "En turno"}
                             </td>
-                            <td className="py-2.5 px-3 text-right font-medium text-ink tabular-nums whitespace-nowrap">
+                            <td className="py-3 px-2 text-right font-medium text-ink tabular-nums whitespace-nowrap">
                               {a.check_out ? formatDurationExtended(netMin) : "—"}
                             </td>
-                            <td className="py-2.5 px-3 text-right text-amber-700 tabular-nums whitespace-nowrap">
+                            <td className="py-3 px-2 text-right text-amber-700 tabular-nums whitespace-nowrap">
                               {formatDurationExtended(a.tardy_minutes)}
                             </td>
-                            <td className="py-2.5 px-3 text-right text-sky-700 tabular-nums whitespace-nowrap">
+                            <td className="py-3 px-2 text-right text-sky-700 tabular-nums whitespace-nowrap">
                               {formatDurationExtended(a.absence_minutes)}
                             </td>
-                            <td className="py-2.5 px-3 text-right text-[#dc2626] font-medium tabular-nums whitespace-nowrap">
+                            <td className="py-3 px-2 text-right text-[#dc2626] font-medium tabular-nums whitespace-nowrap">
                               {formatDurationExtended(a.owed_minutes)}
                             </td>
-                            <td className="py-2.5 px-3 text-right font-semibold text-[#15803d] tabular-nums whitespace-nowrap">
+                            <td className="py-3 px-2 text-right font-semibold text-[#15803d] tabular-nums whitespace-nowrap">
                               {formatDurationExtended(a.overtime_minutes)}
                             </td>
                             {userRole === "admin" && (
-                              <td className="py-2.5 pl-2 text-right whitespace-nowrap">
+                              <td className="py-3 pl-2 text-right whitespace-nowrap">
                                 <button
                                   type="button"
                                   onClick={() => openEditAdjustment(a)}
@@ -1285,6 +1233,99 @@ export default function AsistenciaPage() {
                     )}
                   </tbody>
                 </table>
+              </div>
+            </div>
+          </div>
+
+          {/* Bloque 3: Directorio de Equipo y Fotochecks QR */}
+          <div className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
+            <div className="rounded-[18px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-ink flex items-center gap-2">
+                  <UserCheck className="w-4 h-4 text-plum" />
+                  Equipo Activo y Fotochecks QR ({activeSpecialists.length})
+                </h2>
+                {userRole === "admin" && archivedSpecialists.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowArchivedSpecs((v) => !v)}
+                    className="text-xs text-plum underline cursor-pointer"
+                  >
+                    {showArchivedSpecs
+                      ? "Ocultar archivadas"
+                      : `Ver archivadas (${archivedSpecialists.length})`}
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {activeSpecialists.map((sp) => (
+                  <div
+                    key={sp.id}
+                    className="p-3 rounded-xl bg-paper border border-line flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedSpecId(sp.id);
+                          setActiveTab("nomina");
+                        }}
+                        className="font-semibold text-ink hover:text-plum truncate block text-left cursor-pointer"
+                      >
+                        {sp.full_name}
+                      </button>
+                      <div className="text-[11px] text-sub truncate">{sp.specialty}</div>
+                      <div className="text-[10px] font-mono text-plum-soft truncate">{sp.qr_code}</div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setBadgeSpec(sp)}
+                        title="Ver e imprimir Fotocheck QR"
+                        className="px-2.5 py-1.5 rounded-lg bg-card border border-line text-[11px] text-plum hover:border-plum flex items-center gap-1 cursor-pointer"
+                      >
+                        <QrCode className="w-3.5 h-3.5" />
+                        QR
+                      </button>
+                      {userRole === "admin" && (
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleSpecialist(sp)}
+                          title="Archivar especialista (conserva historial)"
+                          className="p-1.5 rounded-lg bg-card border border-line text-sub hover:text-rose-600 hover:border-rose-300 cursor-pointer"
+                        >
+                          <Archive className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+
+                {showArchivedSpecs &&
+                  archivedSpecialists.map((sp) => (
+                    <div
+                      key={sp.id}
+                      className="p-3 rounded-xl bg-stone-100/80 border border-dashed border-line flex items-center justify-between gap-2 text-xs opacity-85"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-medium text-sub truncate">
+                          {sp.full_name} (Archivada)
+                        </div>
+                        <div className="text-[11px] text-sub truncate">{sp.specialty}</div>
+                      </div>
+                      {userRole === "admin" && (
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleSpecialist(sp)}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-300 text-[11px] text-emerald-800 flex items-center gap-1 shrink-0 cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          Reactivar
+                        </button>
+                      )}
+                    </div>
+                  ))}
               </div>
             </div>
           </div>

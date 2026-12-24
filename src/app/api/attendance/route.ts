@@ -39,7 +39,7 @@ export async function GET(request: Request) {
         `SELECT aps.specialist_id,
                 COUNT(*) AS services_count,
                 COALESCE(SUM(aps.commission_cents), 0) AS total_commission_cents,
-                COALESCE(SUM(aps.price_cents), 0) AS total_revenue_cents
+                COALESCE(SUM(aps.service_price_cents), 0) AS total_revenue_cents
          FROM appointment_services aps
          JOIN appointments ap ON ap.id = aps.appointment_id
          WHERE ap.appointment_date BETWEEN ? AND ?
@@ -54,9 +54,16 @@ export async function GET(request: Request) {
       ),
     ];
 
+    const results = await env.DB.batch(batchQueries);
+    const attRes = results[0];
+    const breaksRes = results[1];
+    const commRes = results[2];
+    const allSpecRes = results[3];
+
+    let adjRows: Record<string, unknown>[] = [];
     if (user.role === "admin") {
-      batchQueries.push(
-        env.DB.prepare(
+      try {
+        const adjRes = await env.DB.prepare(
           `SELECT al.id, al.entity_id, al.details_json, al.created_at,
                   COALESCE(u.full_name, u.username, 'Admin') AS actor_name
            FROM audit_logs al
@@ -64,16 +71,13 @@ export async function GET(request: Request) {
            WHERE al.action = 'attendance.manual_adjust'
            ORDER BY al.created_at DESC
            LIMIT 100`
-        )
-      );
+        ).all<Record<string, unknown>>();
+        adjRows = adjRes.results ?? [];
+      } catch {
+        // Si audit_logs aún no está migrado en este entorno, no bloquear asistencia
+        adjRows = [];
+      }
     }
-
-    const results = await env.DB.batch(batchQueries);
-    const attRes = results[0];
-    const breaksRes = results[1];
-    const commRes = results[2];
-    const allSpecRes = results[3];
-    const adjRes = user.role === "admin" ? results[4] : null;
 
     const breaksByAtt = new Map<string, Record<string, unknown>[]>();
     for (const br of (breaksRes.results ?? []) as Record<string, unknown>[]) {
@@ -100,7 +104,7 @@ export async function GET(request: Request) {
       };
     }
 
-    const adjustments = ((adjRes?.results ?? []) as Record<string, unknown>[]).map((r) => {
+    const adjustments = adjRows.map((r) => {
       let details: Record<string, unknown> = {};
       try {
         details = r.details_json ? JSON.parse(String(r.details_json)) : {};
