@@ -72,6 +72,7 @@
 
 html {
   background-color: var(--color-paper);
+  scrollbar-gutter: stable;
 }
 
 body {

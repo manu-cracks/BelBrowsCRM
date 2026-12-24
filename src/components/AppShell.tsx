@@ -305,8 +305,11 @@ export function AppShell({
 
   return (
     <div className="relative min-h-screen flex flex-col lg:flex-row bg-paper text-ink">
-      {/* Fondo arquitectónico spa Bel Brows nítido (100% sin membrana opaca) */}
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+      {/* Fondo arquitectónico spa Bel Brows 100% estático en capa GPU fija (sin temblor ni re-encuadre) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed top-0 left-0 right-0 h-[100lvh] z-0 overflow-hidden transform-gpu will-change-transform"
+      >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/images/dashboard-spa-bg.jpg"
