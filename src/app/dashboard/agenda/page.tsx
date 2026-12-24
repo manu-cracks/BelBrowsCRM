@@ -6,10 +6,15 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  Columns3,
+  Copy,
   CreditCard,
+  List,
   MessageCircle,
   Plus,
   Printer,
+  Search,
+  ShieldAlert,
   Trash2,
   UserPlus,
   Users,
@@ -17,7 +22,7 @@ import {
 } from "lucide-react";
 import { ToastBanner } from "@/components/ToastBanner";
 import { computeHalfHourAvailability } from "@/lib/availability";
-import { calculateCardSurchargeCents, formatSoles, solesToCents } from "@/lib/finance-math";
+import { formatSoles, solesToCents } from "@/lib/finance-math";
 import { getLimaNow } from "@/lib/lima-time";
 import { ThermalTicketModal, type TicketPayload } from "@/components/ThermalTicketModal";
 import type {
@@ -45,6 +50,14 @@ export default function AgendaPage() {
   const [appointments, setAppointments] = useState<AppointmentRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  // Vista, buscador y filtros operativos de la Agenda
+  const [viewMode, setViewMode] = useState<"lista" | "tablero">("lista");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterSpecialistId, setFilterSpecialistId] = useState("all");
+  const [filterStatus, setFilterStatus] = useState<
+    "todas" | "pendiente_cobro" | "pagadas" | "canceladas"
+  >("todas");
 
   // Modal Nueva Cita
   const [showNewModal, setShowNewModal] = useState(false);
@@ -332,6 +345,70 @@ export default function AgendaPage() {
     });
   };
 
+  const handleCopyReminder = async (appt: AppointmentRow) => {
+    const srvList = (appt.services || [])
+      .map((s) => `• ${s.service_name} (${s.start_time}–${s.end_time})`)
+      .join("\n");
+    const lines = [
+      `✨ *Bel Brows Centro Estética*`,
+      `Hola *${appt.client_name}*, te recordamos tu cita:`,
+      `📅 Fecha: *${appt.appointment_date}*`,
+      `⏰ Hora: *${appt.start_time}*`,
+      srvList,
+      appt.balance_cents > 0
+        ? `💳 Saldo pendiente: *${formatSoles(appt.balance_cents)}* (Efectivo o Yape)`
+        : `✅ Cita pagada al 100%. ¡Te esperamos!`,
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setFeedback({ type: "ok", text: `Recordatorio de ${appt.client_name} copiado para WhatsApp.` });
+    } catch {
+      setFeedback({ type: "err", text: "No se pudo copiar al portapapeles." });
+    }
+  };
+
+  // Resumen operativo y bloqueos activos en la fecha seleccionada
+  const dayStats = useMemo(() => {
+    const active = appointments.filter((a) => a.status !== "cancelada");
+    const paidCount = active.filter((a) => a.payment_status === "total").length;
+    const pendingBalanceCents = active.reduce((acc, a) => acc + Number(a.balance_cents || 0), 0);
+    const blockedToday = blocks.filter(
+      (b) => b.is_active === 1 && selectedDate >= b.start_date && selectedDate <= b.end_date
+    );
+    return {
+      activeCount: active.length,
+      paidCount,
+      pendingCount: active.filter((a) => a.balance_cents > 0).length,
+      pendingBalanceCents,
+      blockedToday,
+    };
+  }, [appointments, blocks, selectedDate]);
+
+  // Citas filtradas por búsqueda, especialista y estado de pago
+  const filteredAppointments = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return appointments.filter((a) => {
+      if (filterStatus === "pendiente_cobro" && (a.status === "cancelada" || a.balance_cents <= 0)) {
+        return false;
+      }
+      if (filterStatus === "pagadas" && (a.status === "cancelada" || a.payment_status !== "total")) {
+        return false;
+      }
+      if (filterStatus === "canceladas" && a.status !== "cancelada") {
+        return false;
+      }
+      if (filterSpecialistId !== "all") {
+        const hasSpec = (a.services || []).some((s) => s.specialist_id === filterSpecialistId);
+        if (!hasSpec) return false;
+      }
+      if (q) {
+        const hay = `${a.client_name} ${a.client_phone} ${a.appointment_code}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [appointments, searchQuery, filterSpecialistId, filterStatus]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -409,7 +486,138 @@ export default function AgendaPage() {
         />
       )}
 
-      {/* Listado de Citas del Día */}
+      {/* Franja Resumen Operativo del Día (doble marco champagne) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="p-[3px] rounded-2xl bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
+          <div className="rounded-[13px] border border-[#cddbeb] bg-gradient-to-br from-[#f9fbfe] to-[#eef4fb] px-3.5 py-2.5">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#355c82]">
+              Citas Activas
+            </div>
+            <div className="font-display text-2xl text-ink tabular-nums mt-0.5">
+              {dayStats.activeCount}
+            </div>
+          </div>
+        </div>
+
+        <div className="p-[3px] rounded-2xl bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
+          <div className="rounded-[13px] border border-[#bfe3cc] bg-gradient-to-br from-[#f6fcf8] to-[#e6f6ec] px-3.5 py-2.5">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#15803d]">
+              Pagadas 100%
+            </div>
+            <div className="font-display text-2xl text-[#15803d] tabular-nums mt-0.5">
+              {dayStats.paidCount}
+            </div>
+          </div>
+        </div>
+
+        <div className="p-[3px] rounded-2xl bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
+          <div className="rounded-[13px] border border-[#f2d694] bg-gradient-to-br from-[#fffdf7] to-[#fef5dc] px-3.5 py-2.5">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#b45309]">
+              Por Cobrar Hoy ({dayStats.pendingCount})
+            </div>
+            <div className="font-display text-2xl text-[#b45309] tabular-nums mt-0.5">
+              {formatSoles(dayStats.pendingBalanceCents)}
+            </div>
+          </div>
+        </div>
+
+        <div className="p-[3px] rounded-2xl bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
+          <div className="rounded-[13px] border border-[#ddd0bc] bg-[#fffdfb] px-3.5 py-2.5">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#6d5966]">
+              Permisos / Bloqueos
+            </div>
+            <div className="font-display text-2xl text-ink tabular-nums mt-0.5">
+              {dayStats.blockedToday.length}
+              <span className="text-[11px] font-sans text-sub ml-1.5">
+                {dayStats.blockedToday.length === 0 ? "Equipo completo" : "con bloqueo hoy"}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Barra de Búsqueda, Filtros Rápidos y Alternador Lista / Tablero por Especialista */}
+      <div className="p-[3px] rounded-2xl bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
+        <div className="rounded-[13px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-3 flex flex-col lg:flex-row lg:items-center gap-2.5">
+          <div className="relative flex-1 min-w-[180px]">
+            <Search className="w-4 h-4 text-sub absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar clienta, celular o código..."
+              className="w-full pl-9 pr-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink outline-none focus:border-plum"
+            />
+          </div>
+
+          <select
+            value={filterSpecialistId}
+            onChange={(e) => setFilterSpecialistId(e.target.value)}
+            aria-label="Filtrar por especialista"
+            className="px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink outline-none focus:border-plum"
+          >
+            <option value="all">Todas las especialistas</option>
+            {specialists.map((sp) => (
+              <option key={sp.id} value={sp.id}>
+                {sp.full_name}
+              </option>
+            ))}
+          </select>
+
+          <div className="flex flex-wrap items-center gap-1 bg-paper border border-line rounded-xl p-1">
+            {(
+              [
+                { id: "todas", label: "Todas" },
+                { id: "pendiente_cobro", label: "Falta cobrar" },
+                { id: "pagadas", label: "Pagadas" },
+                { id: "canceladas", label: "Canceladas" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilterStatus(tab.id)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer ${
+                  filterStatus === tab.id
+                    ? "bg-plum text-paper shadow-soft"
+                    : "text-body hover:text-plum"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1 bg-paper border border-line rounded-xl p-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setViewMode("lista")}
+              className={`px-3 py-1.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition ${
+                viewMode === "lista"
+                  ? "bg-plum text-paper shadow-soft"
+                  : "text-body hover:text-plum"
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              <span>Lista</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("tablero")}
+              className={`px-3 py-1.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition ${
+                viewMode === "tablero"
+                  ? "bg-plum text-paper shadow-soft"
+                  : "text-body hover:text-plum"
+              }`}
+            >
+              <Columns3 className="w-3.5 h-3.5" />
+              <span>Tablero</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Listado o Tablero por Especialista */}
       {loading ? (
         <div className="space-y-3" aria-busy="true" aria-label="Cargando agenda">
           {[0, 1, 2].map((i) => (
@@ -420,42 +628,165 @@ export default function AgendaPage() {
             </div>
           ))}
         </div>
-      ) : appointments.length === 0 ? (
-        <div className="p-10 text-center rounded-2xl bg-card border border-dashed border-line shadow-soft flex flex-col items-center justify-center gap-3 animate-fade-up">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/images/empty-salon-lineart.jpg"
-            alt="Sin citas agendadas"
-            width={96}
-            height={96}
-            loading="lazy"
-            className="w-24 h-24 rounded-2xl object-contain mix-blend-multiply opacity-90"
-          />
-          <div className="space-y-1">
-            <div className="font-display text-xl text-ink">Sin citas para el {selectedDate}</div>
-            <p className="text-xs text-sub max-w-sm">
-              Registra una cita por WhatsApp o una atención sin cita (walk-in) con asignación automática de especialista.
-            </p>
+      ) : viewMode === "tablero" ? (
+        /* Vista Tablero por Especialista (estilo Fresha / Boulevard) */
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+          {specialists
+            .filter((sp) => filterSpecialistId === "all" || sp.id === filterSpecialistId)
+            .map((sp) => {
+              const block = dayStats.blockedToday.find((b) => b.specialist_id === sp.id);
+              const specSlots = filteredAppointments
+                .flatMap((appt) =>
+                  (appt.services || [])
+                    .filter((s) => s.specialist_id === sp.id)
+                    .map((srv) => ({ appt, srv }))
+                )
+                .sort((a, b) => a.srv.start_time.localeCompare(b.srv.start_time));
+
+              return (
+                <div
+                  key={sp.id}
+                  className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 backdrop-blur-[6px] border border-[#c9b496] shadow-soft"
+                >
+                  <div className="h-full rounded-[18px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-4 space-y-3 flex flex-col">
+                    <div className="border-b border-[#e5dac9] pb-2.5 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-medium text-sm text-ink truncate">{sp.full_name}</div>
+                        <div className="text-[11px] text-sub truncate">{sp.specialty}</div>
+                      </div>
+                      <span className="shrink-0 px-2 py-0.5 rounded-full bg-lilac text-plum text-[11px] font-semibold tabular-nums">
+                        {specSlots.length}
+                      </span>
+                    </div>
+
+                    {block && (
+                      <div className="p-2.5 rounded-xl bg-[#feecec] border border-[#f5b8b8] text-[11px] text-[#b91c1c] flex items-center gap-1.5">
+                        <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                        <span>Bloqueada: {block.reason}</span>
+                      </div>
+                    )}
+
+                    {specSlots.length === 0 ? (
+                      <div className="flex-1 flex items-center justify-center p-5 rounded-xl bg-[#faf6f2] border border-dashed border-[#d9cbb7] text-xs text-sub text-center">
+                        Agenda libre este día
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {specSlots.map(({ appt, srv }) => (
+                          <div
+                            key={srv.id}
+                            className={`p-3 rounded-xl border text-xs space-y-1.5 ${
+                              appt.status === "cancelada"
+                                ? "bg-rose-50/50 border-rose-200 opacity-60"
+                                : srv.status === "completada"
+                                  ? "bg-[#f4fcf6] border-[#bfe3cc]"
+                                  : "bg-[#faf6f2] border-[#e3d8ca]"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-mono text-[11px] font-semibold text-plum tabular-nums">
+                                {srv.start_time}–{srv.end_time}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                                  appt.payment_status === "total"
+                                    ? "bg-[#e7f7ed] text-[#15803d]"
+                                    : appt.balance_cents > 0
+                                      ? "bg-[#fef3c7] text-[#b45309]"
+                                      : "bg-line text-sub"
+                                }`}
+                              >
+                                {appt.payment_status === "total"
+                                  ? "Pagada"
+                                  : `Falta ${formatSoles(appt.balance_cents)}`}
+                              </span>
+                            </div>
+                            <div className="font-medium text-ink truncate">{appt.client_name}</div>
+                            <div className="text-[11px] text-sub truncate">{srv.service_name}</div>
+                            <div className="flex items-center justify-between gap-1 pt-1">
+                              <span className="font-medium text-ink tabular-nums">
+                                {formatSoles(srv.service_price_cents)}
+                              </span>
+                              <div className="flex items-center gap-1">
+                                {appt.status !== "cancelada" && appt.balance_cents > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setPayingAppt(appt);
+                                      setPayAmountSoles(String(Math.round(appt.balance_cents / 100)));
+                                    }}
+                                    className="px-2 py-1 rounded-lg bg-[#15803d] hover:bg-[#166534] text-white text-[10px] font-medium cursor-pointer"
+                                  >
+                                    Cobrar
+                                  </button>
+                                )}
+                                {appt.status !== "cancelada" && srv.status !== "completada" && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleReleaseService(appt.id, srv.id)}
+                                    className="px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 text-[10px] font-medium cursor-pointer"
+                                  >
+                                    Liberar
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+        </div>
+      ) : filteredAppointments.length === 0 ? (
+        <div className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
+          <div className="p-10 text-center rounded-[18px] bg-[#fffdfb]/95 border border-dashed border-[#d9cbb7] flex flex-col items-center justify-center gap-3 animate-fade-up">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/empty-salon-lineart.jpg"
+              alt="Sin citas agendadas"
+              width={96}
+              height={96}
+              loading="lazy"
+              className="w-24 h-24 rounded-2xl object-contain mix-blend-multiply opacity-90"
+            />
+            <div className="space-y-1">
+              <div className="font-display text-xl text-ink">
+                {appointments.length === 0
+                  ? `Sin citas para el ${selectedDate}`
+                  : "Ninguna cita coincide con los filtros"}
+              </div>
+              <p className="text-xs text-sub max-w-sm">
+                {appointments.length === 0
+                  ? "Registra una cita por WhatsApp o una atención sin cita (walk-in) con asignación automática de especialista."
+                  : "Prueba limpiando el buscador o cambiando el filtro de especialista o estado."}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowNewModal(true)}
+              className="mt-1 px-4 py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs inline-flex items-center gap-1.5 cursor-pointer shadow-soft"
+            >
+              <Plus className="w-4 h-4" />
+              Agendar cita
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowNewModal(true)}
-            className="mt-1 px-4 py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs inline-flex items-center gap-1.5 cursor-pointer shadow-soft"
-          >
-            <Plus className="w-4 h-4" />
-            Agendar primera cita
-          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4">
-          {appointments.map((appt) => (
+          {filteredAppointments.map((appt) => (
             <div
               key={appt.id}
-              className={`bg-card border rounded-2xl p-4 sm:p-5 space-y-4 ${
-                appt.status === "cancelada" ? "border-rose-100 opacity-60" : "border-line"
+              className={`p-[4px] rounded-[22px] bg-[#fffdfb]/92 backdrop-blur-[6px] border shadow-soft ${
+                appt.status === "cancelada"
+                  ? "border-rose-200 opacity-65"
+                  : "border-[#c9b496]"
               }`}
             >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-3">
+              <div className="rounded-[18px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-4 sm:p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#e5dac9] pb-3">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="px-2.5 py-0.5 rounded-lg bg-paper border border-line-strong font-mono text-xs font-medium text-plum-soft">
@@ -467,9 +798,9 @@ export default function AgendaPage() {
                     <span
                       className={`px-2 py-0.5 rounded-lg text-[11px] font-medium ${
                         appt.payment_status === "total"
-                          ? "bg-emerald-500/15 text-emerald-700"
+                          ? "bg-[#e7f7ed] text-[#15803d]"
                           : appt.payment_status === "parcial"
-                            ? "bg-plum/15 text-plum-soft"
+                            ? "bg-[#fef3c7] text-[#b45309]"
                             : "bg-line text-sub"
                       }`}
                     >
@@ -479,16 +810,7 @@ export default function AgendaPage() {
                           ? "Adelanto Parcial"
                           : "Sin Pago"}
                     </span>
-                    <Link
-                    href="/dashboard/crm/bandeja"
-                    title="Abrir Bandeja WhatsApp para confirmar cita"
-                    className="px-3 py-1.5 rounded-xl border border-line bg-paper hover:bg-lilac text-plum text-xs font-medium flex items-center gap-1 transition"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    <span>WhatsApp</span>
-                  </Link>
-
-                  {appt.ticket_number && (
+                    {appt.ticket_number && (
                       <span className="px-2 py-0.5 rounded-lg bg-sky-500/15 text-sky-700 font-mono text-[11px]">
                         Ticket {appt.ticket_number}
                       </span>
@@ -511,11 +833,11 @@ export default function AgendaPage() {
                     <div className="text-xs text-sub">
                       Total: <strong className="text-ink">{formatSoles(appt.total_price_cents)}</strong>
                     </div>
-                    <div className="text-xs text-emerald-600">
+                    <div className="text-xs text-[#15803d]">
                       Cobrado: <strong>{formatSoles(appt.advance_amount_cents)}</strong>
                     </div>
                     {appt.balance_cents > 0 && (
-                      <div className="text-xs text-plum-soft">
+                      <div className="text-xs text-[#b45309]">
                         Saldo: <strong>{formatSoles(appt.balance_cents)}</strong>
                       </div>
                     )}
@@ -528,12 +850,22 @@ export default function AgendaPage() {
                         setPayingAppt(appt);
                         setPayAmountSoles(String(Math.round(appt.balance_cents / 100)));
                       }}
-                      className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-paper font-medium text-xs flex items-center gap-1 cursor-pointer"
+                      className="px-3 py-1.5 rounded-xl bg-[#15803d] hover:bg-[#166534] text-white font-medium text-xs flex items-center gap-1 cursor-pointer"
                     >
                       <CreditCard className="w-3.5 h-3.5" />
                       <span>Cobrar Saldo</span>
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => handleCopyReminder(appt)}
+                    title="Copiar mensaje de recordatorio listo para WhatsApp"
+                    className="px-3 py-1.5 rounded-xl border border-[#a9d7ba] bg-[#f4fcf6] hover:bg-[#e5f6eb] text-[#15803d] text-xs font-medium flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Recordatorio</span>
+                  </button>
 
                   <Link
                     href="/dashboard/crm/bandeja"
@@ -632,6 +964,7 @@ export default function AgendaPage() {
                     </div>
                   </div>
                 ))}
+              </div>
               </div>
             </div>
           ))}
@@ -868,24 +1201,48 @@ export default function AgendaPage() {
 
               {initialMethod === "mixto" && (
                 <div className="sm:col-span-3 grid grid-cols-2 gap-2 pt-2 border-t border-line">
-                  <input
-                    type="number"
-                    min="0"
-                    step="1" inputMode="numeric"
-                    value={mixCash}
-                    onChange={(e) => setMixCash(e.target.value)}
-                    placeholder="Efectivo S/"
-                    className="px-3 py-1.5 rounded-lg bg-card border border-line text-xs text-ink"
-                  />
-                  <input
-                    type="number"
-                    min="0"
-                    step="1" inputMode="numeric"
-                    value={mixYape}
-                    onChange={(e) => setMixYape(e.target.value)}
-                    placeholder="Yape S/"
-                    className="px-3 py-1.5 rounded-lg bg-card border border-line text-xs text-ink"
-                  />
+                  <div>
+                    <label className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#15803d] block mb-1">
+                      Efectivo (S/)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      inputMode="numeric"
+                      value={mixCash}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setMixCash(val);
+                        const totalSoles = Math.round(initPayCents / 100);
+                        const cashNum = Math.max(0, Math.round(Number(val) || 0));
+                        setMixYape(String(Math.max(0, totalSoles - cashNum)));
+                      }}
+                      placeholder="Efectivo S/"
+                      className="w-full px-3 py-1.5 rounded-lg bg-[#f4fcf6] border border-[#a9d7ba] text-xs text-[#14532d] font-medium"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#742284] block mb-1">
+                      Yape (S/)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      inputMode="numeric"
+                      value={mixYape}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setMixYape(val);
+                        const totalSoles = Math.round(initPayCents / 100);
+                        const yapeNum = Math.max(0, Math.round(Number(val) || 0));
+                        setMixCash(String(Math.max(0, totalSoles - yapeNum)));
+                      }}
+                      placeholder="Yape S/"
+                      className="w-full px-3 py-1.5 rounded-lg bg-[#faf5fd] border border-[#cfaee6] text-xs text-[#5b1a68] font-medium"
+                    />
+                  </div>
                 </div>
               )}
             </div>
@@ -958,24 +1315,48 @@ export default function AgendaPage() {
 
               {payMethod === "mixto" && (
                 <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="number"
-                    min="0"
-                    step="1" inputMode="numeric"
-                    value={payMixCash}
-                    onChange={(e) => setPayMixCash(e.target.value)}
-                    placeholder="Efectivo S/"
-                    className="px-2.5 py-1.5 rounded-lg bg-paper border border-line text-xs text-ink"
-                  />
-                  <input
-                    type="number"
-                    min="0"
-                    step="1" inputMode="numeric"
-                    value={payMixYape}
-                    onChange={(e) => setPayMixYape(e.target.value)}
-                    placeholder="Yape S/"
-                    className="px-2.5 py-1.5 rounded-lg bg-paper border border-line text-xs text-ink"
-                  />
+                  <div>
+                    <label className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#15803d] block mb-1">
+                      Efectivo (S/)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      inputMode="numeric"
+                      value={payMixCash}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPayMixCash(val);
+                        const totalSoles = Math.max(0, Math.round(Number(payAmountSoles) || 0));
+                        const cashNum = Math.max(0, Math.round(Number(val) || 0));
+                        setPayMixYape(String(Math.max(0, totalSoles - cashNum)));
+                      }}
+                      placeholder="Efectivo S/"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#f4fcf6] border border-[#a9d7ba] text-xs text-[#14532d] font-medium"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#742284] block mb-1">
+                      Yape (S/)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      inputMode="numeric"
+                      value={payMixYape}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPayMixYape(val);
+                        const totalSoles = Math.max(0, Math.round(Number(payAmountSoles) || 0));
+                        const yapeNum = Math.max(0, Math.round(Number(val) || 0));
+                        setPayMixCash(String(Math.max(0, totalSoles - yapeNum)));
+                      }}
+                      placeholder="Yape S/"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#faf5fd] border border-[#cfaee6] text-xs text-[#5b1a68] font-medium"
+                    />
+                  </div>
                 </div>
               )}
             </div>
