@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { CalendarOff, FolderTree, Plus, Settings, ShieldCheck, Users, X } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { CalendarOff, Copy, FolderTree, Pencil, Plus, Search, Settings, ShieldCheck, Users } from "lucide-react";
 import { formatSoles, solesToCents } from "@/lib/finance-math";
 import { getCategoryVisual } from "@/lib/category-theme";
 import { ToastBanner } from "@/components/ToastBanner";
@@ -32,7 +32,8 @@ export default function CatalogosPage() {
   const [bonusSettings, setBonusSettings] = useState<BonusSetting[]>([]);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
-  // Form Nuevo Servicio
+  // Form Nuevo / Editar Servicio
+  const [editingServiceId, setEditingServiceId] = useState<string | null>(null);
   const [srvCatId, setSrvCatId] = useState("cat-pestanas");
   const [srvSubId, setSrvSubId] = useState("");
   const [srvName, setSrvName] = useState("");
@@ -40,6 +41,10 @@ export default function CatalogosPage() {
   const [srvDuration, setSrvDuration] = useState("60");
   const [srvCommType, setSrvCommType] = useState<"percent" | "fixed">("percent");
   const [srvCommVal, setSrvCommVal] = useState("35");
+
+  // Filtros de servicios
+  const [srvSearch, setSrvSearch] = useState("");
+  const [srvFilter, setSrvFilter] = useState<string>("todos");
 
   // Form Especialista
   const [espName, setEspName] = useState("");
@@ -105,6 +110,7 @@ export default function CatalogosPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "upsert_service",
+        id: editingServiceId || undefined,
         categoryId: srvCatId,
         subcategoryId: srvSubId || null,
         name: srvName,
@@ -120,9 +126,90 @@ export default function CatalogosPage() {
       setFeedback({ type: "err", text: data.error || "Error guardando servicio." });
       return;
     }
+    const wasEditing = Boolean(editingServiceId);
+    setEditingServiceId(null);
     setSrvName("");
-    setFeedback({ type: "ok", text: "Servicio creado y caché KV invalidada." });
+    setFeedback({
+      type: "ok",
+      text: wasEditing
+        ? "Servicio actualizado y caché KV refrescada."
+        : "Servicio creado y caché KV invalidada.",
+    });
     loadCatalogs();
+  };
+
+  const startEditService = (s: ServiceRecord) => {
+    setEditingServiceId(s.id);
+    setSrvCatId(s.category_id);
+    setSrvSubId(s.subcategory_id || "");
+    setSrvName(s.name);
+    setSrvPrice(String(Math.round(s.price_cents / 100)));
+    setSrvDuration(String(s.duration_minutes));
+    setSrvCommType(s.commission_type);
+    setSrvCommVal(
+      s.commission_type === "fixed"
+        ? String(Math.round(s.commission_value / 100))
+        : String(s.commission_value)
+    );
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const cancelEditService = () => {
+    setEditingServiceId(null);
+    setSrvName("");
+    setSrvPrice("50");
+    setSrvDuration("60");
+    setSrvCommType("percent");
+    setSrvCommVal("35");
+  };
+
+  const filteredServices = useMemo(() => {
+    const q = srvSearch.trim().toLowerCase();
+    return services.filter((s) => {
+      if (srvFilter === "salon_spa" && s.business_unit !== "salon_spa") return false;
+      if (srvFilter === "micropigmentacion" && s.business_unit !== "micropigmentacion") return false;
+      if (
+        srvFilter !== "todos" &&
+        srvFilter !== "salon_spa" &&
+        srvFilter !== "micropigmentacion" &&
+        s.category_id !== srvFilter
+      ) {
+        return false;
+      }
+      if (q) {
+        const hay = `${s.name} ${s.category_name || ""} ${s.subcategory_name || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [services, srvSearch, srvFilter]);
+
+  const handleCopyPriceMenu = async () => {
+    const grouped = new Map<string, ServiceRecord[]>();
+    for (const s of services) {
+      const key =
+        s.business_unit === "micropigmentacion"
+          ? `✨ ${s.subcategory_name || "Micropigmentación"}`
+          : `🌿 ${s.category_name || "Servicios"}`;
+      const arr = grouped.get(key) ?? [];
+      arr.push(s);
+      grouped.set(key, arr);
+    }
+    const lines = ["✨ *BEL BROWS CENTRO ESTÉTICA — CARTA DE SERVICIOS*", ""];
+    for (const [group, items] of grouped.entries()) {
+      lines.push(`*${group}*`);
+      for (const s of items) {
+        lines.push(`• ${s.name} (${s.duration_minutes} min) — *${formatSoles(s.price_cents)}*`);
+      }
+      lines.push("");
+    }
+    lines.push("💳 Aceptamos Efectivo y Yape. ¡Reserva tu cita!");
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setFeedback({ type: "ok", text: "Carta de servicios y precios copiada para WhatsApp." });
+    } catch {
+      setFeedback({ type: "err", text: "No se pudo copiar al portapapeles." });
+    }
   };
 
   const handleSaveSpecialist = async (e: React.FormEvent) => {
@@ -250,7 +337,15 @@ export default function CatalogosPage() {
           </p>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleCopyPriceMenu}
+            className="px-3.5 py-2 rounded-xl bg-[#f4fcf6] hover:bg-[#e5f6eb] border border-[#a9d7ba] text-[#15803d] text-xs font-medium flex items-center gap-1.5 cursor-pointer shadow-soft"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            <span>Copiar Carta WhatsApp</span>
+          </button>
           <button
             type="button"
             onClick={() => setTab("servicios")}
@@ -290,6 +385,50 @@ export default function CatalogosPage() {
         </div>
       </div>
 
+      {/* Franja Resumen de Catálogos y Equipo (doble marco champagne) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="p-[3px] rounded-2xl bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
+          <div className="rounded-[13px] border border-[#ddd0bc] bg-[#fffdfb] px-3.5 py-2.5">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#6d5966]">
+              Servicios Activos
+            </div>
+            <div className="font-display text-2xl text-ink tabular-nums mt-0.5">
+              {services.length}
+            </div>
+          </div>
+        </div>
+        <div className="p-[3px] rounded-2xl bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
+          <div className="rounded-[13px] border border-[#cddbeb] bg-gradient-to-br from-[#f9fbfe] to-[#eef4fb] px-3.5 py-2.5">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#355c82]">
+              Especialistas
+            </div>
+            <div className="font-display text-2xl text-ink tabular-nums mt-0.5">
+              {specialists.length}
+            </div>
+          </div>
+        </div>
+        <div className="p-[3px] rounded-2xl bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
+          <div className="rounded-[13px] border border-[#f5b8b8] bg-gradient-to-br from-[#fff6f6] to-[#feecec] px-3.5 py-2.5">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#b91c1c]">
+              Bloqueos Vigentes
+            </div>
+            <div className="font-display text-2xl text-[#b91c1c] tabular-nums mt-0.5">
+              {blocks.length}
+            </div>
+          </div>
+        </div>
+        <div className="p-[3px] rounded-2xl bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
+          <div className="rounded-[13px] border border-[#bfe3cc] bg-gradient-to-br from-[#f6fcf8] to-[#e6f6ec] px-3.5 py-2.5">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#15803d]">
+              Adelanto Referencial
+            </div>
+            <div className="font-display text-2xl text-[#15803d] tabular-nums mt-0.5">
+              {formatSoles(salonConfig?.reference_advance_cents ?? 1000)}
+            </div>
+          </div>
+        </div>
+      </div>
+
       {feedback && (
         <ToastBanner
           type={feedback.type}
@@ -301,14 +440,30 @@ export default function CatalogosPage() {
       {tab === "servicios" && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           {userRole === "admin" && (
+            <div className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft h-fit">
             <form
               onSubmit={handleSaveService}
-              className="bg-card border border-line rounded-2xl p-5 space-y-3 h-fit shadow-soft"
+              className="rounded-[18px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-5 space-y-3"
             >
-              <h2 className="text-[11px] font-medium uppercase tracking-[0.22em] text-ink flex items-center gap-2">
-                <Plus className="w-4 h-4 text-plum" />
-                Agregar Servicio (3 Niveles)
-              </h2>
+              <div className="flex items-center justify-between gap-2 border-b border-[#e5dac9] pb-2.5">
+                <h2 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-ink flex items-center gap-2">
+                  {editingServiceId ? (
+                    <Pencil className="w-4 h-4 text-plum" />
+                  ) : (
+                    <Plus className="w-4 h-4 text-plum" />
+                  )}
+                  {editingServiceId ? "Editando Servicio" : "Agregar Servicio (3 Niveles)"}
+                </h2>
+                {editingServiceId && (
+                  <button
+                    type="button"
+                    onClick={cancelEditService}
+                    className="text-[11px] text-rose-700 hover:underline cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                )}
+              </div>
               <div>
                 <label className="text-xs text-sub block mb-1">
                   Nivel 1 &amp; 2: Unidad y Categoría
@@ -374,7 +529,7 @@ export default function CatalogosPage() {
                     required
                     value={srvPrice}
                     onChange={(e) => setSrvPrice(e.target.value)}
-                    placeholder="50.00"
+                    placeholder="Ej. 50"
                     className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink tabular-nums"
                   />
                 </div>
@@ -424,68 +579,118 @@ export default function CatalogosPage() {
 
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs cursor-pointer"
+                className="w-full py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs cursor-pointer shadow-soft"
               >
-                Guardar Servicio
+                {editingServiceId ? "Actualizar Servicio" : "Guardar Servicio"}
               </button>
             </form>
+            </div>
           )}
 
           <div
             className={`${
               userRole === "admin" ? "lg:col-span-2" : "lg:col-span-3"
-            } bg-card border border-line rounded-2xl p-5 space-y-3 overflow-x-auto`}
+            } p-[4px] rounded-[22px] bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft`}
           >
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[11px] font-medium uppercase tracking-[0.22em] text-ink">
-                Catálogo Activo ({services.length} servicios)
-              </h2>
-              <span className="sm:hidden text-[10px] text-sub">Desliza →</span>
+            <div className="rounded-[18px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-5 space-y-3.5 overflow-x-auto">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-ink">
+                  Catálogo Activo ({filteredServices.length} servicios)
+                </h2>
+                <div className="relative w-full sm:w-56">
+                  <Search className="w-3.5 h-3.5 text-sub absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={srvSearch}
+                    onChange={(e) => setSrvSearch(e.target.value)}
+                    placeholder="Buscar servicio..."
+                    className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-paper border border-line text-xs text-ink outline-none focus:border-plum"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: "todos", label: "Todos" },
+                  { id: "salon_spa", label: "Salón & Spa" },
+                  { id: "micropigmentacion", label: "Micropigmentación" },
+                  ...categories.map((c) => ({ id: c.id, label: c.name })),
+                ].map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setSrvFilter(p.id)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition cursor-pointer ${
+                      srvFilter === p.id
+                        ? "bg-plum text-paper shadow-soft"
+                        : "bg-paper border border-line text-body hover:text-plum"
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+
+              <table className="w-full text-left text-xs border-separate border-spacing-x-0">
+                <thead>
+                  <tr className="border-b border-[#e5dac9] text-sub">
+                    <th className="py-2.5 pr-4 whitespace-nowrap">Unidad / Categoría</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Subcategoría</th>
+                    <th className="py-2.5 px-3">Servicio</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">Duración</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">Comisión</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">Precio</th>
+                    {userRole === "admin" && (
+                      <th className="py-2.5 pl-2 text-right whitespace-nowrap">Acción</th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#ece3d9]">
+                  {filteredServices.map((s) => {
+                    const vis = getCategoryVisual(s.category_name);
+                    return (
+                      <tr key={s.id} className="hover:bg-[#faf6f2]/80 transition-colors">
+                        <td className="py-3 pr-4 whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium ${vis.badge}`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full ${vis.dot}`} />
+                            {s.category_name}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-sub">{s.subcategory_name || "—"}</td>
+                        <td className="py-3 px-3 font-medium text-ink">{s.name}</td>
+                        <td className="py-3 px-3 text-right text-body tabular-nums whitespace-nowrap">
+                          {s.duration_minutes}m
+                        </td>
+                        <td className="py-3 px-3 text-right text-sub tabular-nums whitespace-nowrap">
+                          {s.business_unit === "micropigmentacion"
+                            ? "0% (Dueña)"
+                            : s.commission_type === "fixed"
+                              ? formatSoles(s.commission_value)
+                              : `${s.commission_value}%`}
+                        </td>
+                        <td className="py-3 px-3 text-right font-semibold text-plum tabular-nums whitespace-nowrap">
+                          {formatSoles(s.price_cents)}
+                        </td>
+                        {userRole === "admin" && (
+                          <td className="py-3 pl-2 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => startEditService(s)}
+                              className="px-2.5 py-1 rounded-lg bg-paper border border-line hover:border-plum hover:text-plum text-body text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              <span>Editar</span>
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-            <table className="w-full text-left text-xs border-separate border-spacing-x-0">
-              <thead>
-                <tr className="border-b border-line text-sub">
-                  <th className="py-2.5 pr-4 whitespace-nowrap">Unidad / Categoría</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">Subcategoría</th>
-                  <th className="py-2.5 px-3">Servicio</th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Duración</th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Comisión</th>
-                  <th className="py-2.5 pl-3 text-right whitespace-nowrap">Precio</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {services.map((s) => {
-                  const vis = getCategoryVisual(s.category_name);
-                  return (
-                    <tr key={s.id} className="hover:bg-paper/70 transition-colors">
-                      <td className="py-3 pr-4 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium ${vis.badge}`}
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-full ${vis.dot}`} />
-                          {s.category_name}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 text-sub">{s.subcategory_name || "—"}</td>
-                      <td className="py-3 px-3 font-medium text-ink">{s.name}</td>
-                      <td className="py-3 px-3 text-right text-body tabular-nums whitespace-nowrap">
-                        {s.duration_minutes}m
-                      </td>
-                      <td className="py-3 px-3 text-right text-sub tabular-nums whitespace-nowrap">
-                        {s.business_unit === "micropigmentacion"
-                          ? "0% (Dueña)"
-                          : s.commission_type === "fixed"
-                            ? formatSoles(s.commission_value)
-                            : `${s.commission_value}%`}
-                      </td>
-                      <td className="py-3 pl-3 text-right font-medium text-plum tabular-nums whitespace-nowrap">
-                        {formatSoles(s.price_cents)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
           </div>
         </div>
       )}
@@ -709,18 +914,19 @@ export default function CatalogosPage() {
       )}
 
       {tab === "config" && salonConfig && attSettings && (
+        <div className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
         <form
           onSubmit={handleSaveConfig}
-          className="bg-card border border-line rounded-2xl p-5 space-y-5 shadow-soft"
+          className="rounded-[18px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-5 space-y-5"
         >
-          <div className="flex items-center justify-between border-b border-line pb-3">
-            <h2 className="text-[11px] font-medium uppercase tracking-[0.22em] text-ink flex items-center gap-2">
+          <div className="flex items-center justify-between border-b border-[#e5dac9] pb-3">
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-ink flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-plum" />
               Parámetros Globales del Salón (Solo Admin)
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div>
               <label className="text-sub block mb-1">Nombre del Negocio</label>
               <input
@@ -893,6 +1099,7 @@ export default function CatalogosPage() {
             </button>
           )}
         </form>
+        </div>
       )}
     </div>
   );
