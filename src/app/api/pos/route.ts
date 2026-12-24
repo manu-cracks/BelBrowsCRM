@@ -79,7 +79,7 @@ export async function POST(request: Request) {
     const action = String(body.action || "");
 
     if (action === "sale") {
-      return withIdempotency(env.DB, `pos_sale:${user.id}`, request, async () => {
+      return await withIdempotency(env.DB, `pos_sale:${user.id}`, request, async () => {
         const sale = await op_procesar_venta_pos(env, user, body as Parameters<typeof op_procesar_venta_pos>[2]);
         await recordAuditLog(env.DB, {
           userId: user.id,
@@ -94,7 +94,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "internal_consumption") {
-      return withIdempotency(env.DB, `pos_consumption:${user.id}`, request, async () => {
+      return await withIdempotency(env.DB, `pos_consumption:${user.id}`, request, async () => {
         const prod = await op_registrar_consumo_interno(
           env,
           user,
