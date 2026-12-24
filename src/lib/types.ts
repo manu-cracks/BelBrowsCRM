@@ -185,7 +185,53 @@ export interface DashboardSummary {
     netProfitCents: number;
     cardSurchargeTotalCents: number;
     pendingBalanceCents: number;
+    avgTicketCents: number;
   };
+  comparison: {
+    prevLabel: string;
+    prevTotalIncomeCents: number;
+    prevExpensesTotalCents: number;
+    prevNetProfitCents: number;
+    prevConfirmedAppointmentsCount: number;
+    incomeDeltaPct: number | null;
+    expensesDeltaPct: number | null;
+    profitDeltaPct: number | null;
+    appointmentsDeltaPct: number | null;
+  };
+  dailyTrend: Array<{
+    date: string;
+    label: string;
+    incomeCents: number;
+    expensesCents: number;
+    netCents: number;
+  }>;
+  upcomingAppointments: Array<{
+    id: string;
+    appointmentCode: string;
+    clientName: string;
+    startTime: string;
+    endTime: string;
+    balanceCents: number;
+    paymentStatus: string;
+    status: string;
+    servicesSummary: string;
+    specialistNames: string;
+  }>;
+  teamToday: Array<{
+    specialistId: string;
+    fullName: string;
+    specialty: string;
+    status: "presente" | "tardanza" | "en_permiso" | "salida_emergencia" | "sin_marcar";
+    checkIn: string | null;
+    checkOut: string | null;
+    tardyMinutes: number;
+  }>;
+  topServices: Array<{
+    serviceName: string;
+    categoryName: string;
+    count: number;
+    revenueCents: number;
+  }>;
   paymentBreakdown: {
     efectivoCents: number;
     yapeCents: number;

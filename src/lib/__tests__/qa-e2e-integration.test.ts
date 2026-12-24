@@ -158,6 +158,12 @@ describe("QA Opción A — Batería Integral de 8 Módulos (SQLite D1 Real + 10 
     ).toBe(totalExpected);
     expect(dash.paymentBreakdown.tarjetaSurchargeCents).toBe(0);
     expect(dash.paymentBreakdown.mixtoCount).toBe(1);
+    expect(dash.kpis.avgTicketCents).toBe(totalExpected);
+    expect(dash.comparison.prevLabel).toBe("vs ayer");
+    expect(dash.dailyTrend.length).toBe(7);
+    expect(dash.upcomingAppointments.length).toBeGreaterThanOrEqual(1);
+    expect(dash.teamToday.length).toBeGreaterThanOrEqual(3);
+    expect(dash.topServices.length).toBeGreaterThanOrEqual(1);
   });
 
   it("M2: bloquea solapamiento entre citas de la misma especialista y bloqueos largos (specialist_blocks)", async () => {

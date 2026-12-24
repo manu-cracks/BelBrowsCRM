@@ -6,12 +6,21 @@ import {
   AlertTriangle,
   Award,
   Banknote,
+  BarChart3,
+  CalendarClock,
   Check,
+  Clock,
+  Copy,
+  Flame,
+  Plus,
   RefreshCw,
   Scissors,
+  ShoppingBag,
   ShoppingCart,
   Smartphone,
   Sparkles,
+  Users,
+  Wallet,
 } from "lucide-react";
 import { formatSoles } from "@/lib/finance-math";
 import { getCategoryVisual } from "@/lib/category-theme";
@@ -33,6 +42,39 @@ function getLimaGreeting(): string {
   } catch {
     return "Resumen del día";
   }
+}
+
+function DeltaBadge({
+  deltaPct,
+  label,
+  invertColor = false,
+}: {
+  deltaPct: number | null;
+  label: string;
+  invertColor?: boolean;
+}) {
+  if (deltaPct === null) {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#f3ece8] text-[#6d5966] border border-[#e3d7d1]">
+        Nuevo · {label}
+      </span>
+    );
+  }
+  const isUp = deltaPct > 0;
+  const isZero = deltaPct === 0;
+  const isGood = invertColor ? !isUp : isUp;
+  const cls = isZero
+    ? "bg-[#f3ece8] text-[#6d5966] border-[#e3d7d1]"
+    : isGood
+      ? "bg-[#e7f7ed] text-[#15803d] border-[#bce3ca]"
+      : "bg-[#feecec] text-[#b91c1c] border-[#f6c4c4]";
+  const arrow = isZero ? "•" : isUp ? "▲" : "▼";
+  return (
+    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border tabular-nums ${cls}`}>
+      <span>{arrow} {isUp ? `+${deltaPct}%` : `${deltaPct}%`}</span>
+      <span className="opacity-80">{label}</span>
+    </span>
+  );
 }
 
 export function DashboardClient({
@@ -173,6 +215,31 @@ export function DashboardClient({
     summary.alerts.serviceDeletionRequests.length +
     summary.alerts.expenseDeletionRequests.length;
 
+  const handleCopyDailyClose = async () => {
+    const lines = [
+      `✨ *BEL BROWS — CIERRE DE CAJA*`,
+      `📅 Periodo: ${summary.dateRange.label}`,
+      `────────────────────`,
+      `💚 Ingresos Totales: *${formatSoles(summary.kpis.totalIncomeCents)}*`,
+      `   • Efectivo en Caja: ${formatSoles(summary.paymentBreakdown.efectivoCents)}`,
+      `   • Yape: ${formatSoles(summary.paymentBreakdown.yapeCents)}`,
+      `   • Salón & Spa: ${formatSoles(summary.kpis.salonSpaIncomeCents)}`,
+      `   • Micropigmentación: ${formatSoles(summary.kpis.micropigmentationIncomeCents)}`,
+      `🔴 Egresos Activos (${summary.kpis.expensesCount}): *${formatSoles(summary.kpis.expensesTotalCents)}*`,
+      `🏆 Ganancia Neta Real: *${formatSoles(summary.kpis.netProfitCents)}*`,
+      `────────────────────`,
+      `📋 Citas confirmadas: ${summary.kpis.confirmedAppointmentsCount} / ${summary.kpis.appointmentsCount}`,
+      `🧾 Ticket Promedio: ${formatSoles(summary.kpis.avgTicketCents)}`,
+      `⏳ Por cobrar en citas: ${formatSoles(summary.kpis.pendingBalanceCents)}`,
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setActionMsg("Cierre de caja copiado — listo para pegar en WhatsApp.");
+    } catch {
+      setActionMsg("No se pudo copiar automáticamente. Verifica permisos del navegador.");
+    }
+  };
+
   return (
     <div className="relative space-y-6">
       {/* Rama de olivo colgante anclada en la esquina superior derecha (no sigue el scroll, mantiene brisa suave) */}
@@ -261,6 +328,39 @@ export function DashboardClient({
         />
       )}
 
+      {/* Barra de Acciones Rápidas (1 clic) + Cierre de Caja para WhatsApp */}
+      <div className="relative z-10 flex flex-wrap items-center gap-2.5">
+        <Link
+          href="/dashboard/agenda"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-plum hover:bg-plum-soft text-paper text-xs font-medium shadow-soft transition cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>Nueva Cita</span>
+        </Link>
+        <Link
+          href="/dashboard/pos"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#fffdfb]/95 hover:bg-lilac text-ink border border-[#c9b496] text-xs font-medium shadow-soft transition cursor-pointer"
+        >
+          <ShoppingBag className="w-3.5 h-3.5 text-plum" />
+          <span>Venta POS</span>
+        </Link>
+        <Link
+          href="/dashboard/caja"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#fffdfb]/95 hover:bg-[#feecec] text-[#b91c1c] border border-[#e5baba] text-xs font-medium shadow-soft transition cursor-pointer"
+        >
+          <Wallet className="w-3.5 h-3.5" />
+          <span>Registrar Egreso</span>
+        </Link>
+        <button
+          type="button"
+          onClick={handleCopyDailyClose}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#f4fcf6] hover:bg-[#e5f6eb] text-[#15803d] border border-[#a9d7ba] text-xs font-medium shadow-soft transition cursor-pointer ml-auto"
+        >
+          <Copy className="w-3.5 h-3.5" />
+          <span>Copiar Cierre para WhatsApp</span>
+        </button>
+      </div>
+
       {/* 1. KPIs Financieros del Día con doble marco champagne, semáforo visual y medallón botánico */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {/* KPI 1: Citas del Periodo (celeste sereno + ámbar si hay saldo por cobrar) */}
@@ -297,6 +397,12 @@ export function DashboardClient({
                 {formatSoles(summary.kpis.pendingBalanceCents)}
               </span>
             </div>
+            <div className="relative z-10 pt-0.5">
+              <DeltaBadge
+                deltaPct={summary.comparison.appointmentsDeltaPct}
+                label={summary.comparison.prevLabel}
+              />
+            </div>
           </div>
         </div>
 
@@ -320,7 +426,13 @@ export function DashboardClient({
               <AnimatedSoles cents={summary.kpis.totalIncomeCents} />
             </div>
             <div className="relative z-10 text-[11px] text-[#3f5d4a] tabular-nums">
-              Salón &amp; Spa {formatSoles(summary.kpis.salonSpaIncomeCents)} · Micro {formatSoles(summary.kpis.micropigmentationIncomeCents)}
+              Ticket prom: <strong className="text-[#14532d]">{formatSoles(summary.kpis.avgTicketCents)}</strong> · Salón {formatSoles(summary.kpis.salonSpaIncomeCents)}
+            </div>
+            <div className="relative z-10 pt-0.5">
+              <DeltaBadge
+                deltaPct={summary.comparison.incomeDeltaPct}
+                label={summary.comparison.prevLabel}
+              />
             </div>
           </div>
         </div>
@@ -346,6 +458,13 @@ export function DashboardClient({
             </div>
             <div className="relative z-10 text-[11px] text-[#8f2d2d] tabular-nums">
               {summary.kpis.expensesCount} gastos registrados (excluye anulados)
+            </div>
+            <div className="relative z-10 pt-0.5">
+              <DeltaBadge
+                deltaPct={summary.comparison.expensesDeltaPct}
+                label={summary.comparison.prevLabel}
+                invertColor
+              />
             </div>
           </div>
         </div>
@@ -387,6 +506,12 @@ export function DashboardClient({
             </div>
             <div className="relative z-10 text-[11px] text-[#5c4855]">
               (Salón &amp; Spa + Micropigmentación) − Egresos
+            </div>
+            <div className="relative z-10 pt-0.5">
+              <DeltaBadge
+                deltaPct={summary.comparison.profitDeltaPct}
+                label={summary.comparison.prevLabel}
+              />
             </div>
           </div>
         </div>
@@ -484,6 +609,207 @@ export function DashboardClient({
               </div>
             );
           })()}
+        </div>
+      </div>
+
+      {/* 2B. Gráfico de Tendencia Diaria (Ingresos vs Egresos) */}
+      {summary.dailyTrend.length > 0 && (() => {
+        const maxVal = Math.max(
+          100,
+          ...summary.dailyTrend.map((d) => Math.max(d.incomeCents, d.expensesCents))
+        );
+        return (
+          <div className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 backdrop-blur-[6px] border border-[#c9b496] shadow-[0_12px_30px_-18px_rgba(75,46,82,0.22)]">
+            <div className="rounded-[18px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-ink flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-plum" />
+                  Tendencia Diaria: Ingresos vs Egresos ({period === "diario" ? "Últimos 7 días" : summary.dateRange.label})
+                </h2>
+                <div className="flex items-center gap-4 text-[11px] font-medium">
+                  <span className="inline-flex items-center gap-1.5 text-[#15803d]">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-[#16a34a]" /> Ingresos
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-[#b91c1c]">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-[#dc2626]" /> Egresos
+                  </span>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto pb-1">
+                <div className="flex items-end gap-2 min-w-[360px] h-40 pt-4 px-1">
+                  {summary.dailyTrend.map((day) => {
+                    const incPct = day.incomeCents > 0 ? Math.max(6, Math.round((day.incomeCents / maxVal) * 100)) : 0;
+                    const expPct = day.expensesCents > 0 ? Math.max(6, Math.round((day.expensesCents / maxVal) * 100)) : 0;
+                    return (
+                      <div
+                        key={day.date}
+                        title={`${day.label} · Ingresos: ${formatSoles(day.incomeCents)} · Egresos: ${formatSoles(day.expensesCents)} · Neto: ${formatSoles(day.netCents)}`}
+                        className="group flex-1 min-w-[26px] h-full flex flex-col items-center justify-end gap-1.5"
+                      >
+                        <div className="w-full flex-1 flex items-end justify-center gap-1 border-b border-[#ece3d9] pb-1">
+                          <div
+                            className="w-2.5 sm:w-3.5 rounded-t-md bg-[#16a34a]/85 group-hover:bg-[#15803d] transition-all duration-300"
+                            style={{ height: `${incPct}%` }}
+                          />
+                          {expPct > 0 && (
+                            <div
+                              className="w-2 sm:w-3 rounded-t-md bg-[#dc2626]/85 group-hover:bg-[#b91c1c] transition-all duration-300"
+                              style={{ height: `${expPct}%` }}
+                            />
+                          )}
+                        </div>
+                        <span className="text-[10px] text-[#6d5966] tabular-nums whitespace-nowrap">
+                          {day.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* 2C. Operación en Vivo de Hoy: Próximas Citas + Estado del Equipo (QR) + Top Servicios */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {/* Próximas Citas de Hoy */}
+        <div className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 backdrop-blur-[6px] border border-[#c9b496] shadow-[0_12px_30px_-18px_rgba(75,46,82,0.22)]">
+          <div className="h-full rounded-[18px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-5 space-y-3.5 flex flex-col">
+            <div className="flex items-center justify-between border-b border-[#e5dac9] pb-2.5">
+              <h2 className="text-[11px] font-semibold uppercase tracking-[0.2em] text-ink flex items-center gap-2">
+                <CalendarClock className="w-4 h-4 text-plum" />
+                Agenda de Hoy ({summary.upcomingAppointments.length})
+              </h2>
+              <Link href="/dashboard/agenda" className="text-[11px] text-plum hover:underline font-medium">
+                Ver todas →
+              </Link>
+            </div>
+
+            {summary.upcomingAppointments.length === 0 ? (
+              <div className="flex-1 flex items-center justify-center p-5 rounded-xl bg-[#faf6f2] border border-dashed border-[#d9cbb7] text-xs text-sub text-center">
+                Sin citas programadas para hoy.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {summary.upcomingAppointments.map((ap) => (
+                  <div
+                    key={ap.id}
+                    className="p-2.5 rounded-xl bg-[#faf6f2] border border-[#e5dac9] text-xs space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] font-semibold text-plum tabular-nums">
+                        {ap.startTime}–{ap.endTime}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                          ap.balanceCents === 0
+                            ? "bg-[#e7f7ed] text-[#15803d]"
+                            : "bg-[#fef3c7] text-[#b45309]"
+                        }`}
+                      >
+                        {ap.balanceCents === 0 ? "Pagada" : `Falta ${formatSoles(ap.balanceCents)}`}
+                      </span>
+                    </div>
+                    <div className="font-medium text-ink truncate">{ap.clientName}</div>
+                    <div className="text-[11px] text-sub truncate">
+                      {ap.servicesSummary} · {ap.specialistNames}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Estado del Equipo Hoy (Asistencia QR) */}
+        <div className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 backdrop-blur-[6px] border border-[#c9b496] shadow-[0_12px_30px_-18px_rgba(75,46,82,0.22)]">
+          <div className="h-full rounded-[18px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-5 space-y-3.5 flex flex-col">
+            <div className="flex items-center justify-between border-b border-[#e5dac9] pb-2.5">
+              <h2 className="text-[11px] font-semibold uppercase tracking-[0.2em] text-ink flex items-center gap-2">
+                <Users className="w-4 h-4 text-plum" />
+                Equipo Hoy (QR)
+              </h2>
+              <Link href="/dashboard/asistencia" className="text-[11px] text-plum hover:underline font-medium">
+                Asistencia →
+              </Link>
+            </div>
+
+            <div className="space-y-2">
+              {summary.teamToday.map((member) => {
+                const badgeMap: Record<string, { label: string; cls: string }> = {
+                  presente: { label: "Presente", cls: "bg-[#e7f7ed] text-[#15803d] border-[#bce3ca]" },
+                  tardanza: { label: `Tardanza ${member.tardyMinutes}m`, cls: "bg-[#fef3c7] text-[#b45309] border-[#f5d88a]" },
+                  en_permiso: { label: "En pausa", cls: "bg-[#e9f2fb] text-[#2563eb] border-[#bfd7f5]" },
+                  salida_emergencia: { label: "Emergencia", cls: "bg-[#feecec] text-[#b91c1c] border-[#f6c4c4]" },
+                  sin_marcar: { label: "Sin marcar", cls: "bg-[#f3ece8] text-[#6d5966] border-[#e3d7d1]" },
+                };
+                const st = badgeMap[member.status] ?? badgeMap.sin_marcar;
+                return (
+                  <div
+                    key={member.specialistId}
+                    className="px-3 py-2.5 rounded-xl bg-[#faf6f2] border border-[#e5dac9] flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium text-ink truncate">{member.fullName}</div>
+                      <div className="text-[10px] text-sub flex items-center gap-1 tabular-nums">
+                        <Clock className="w-3 h-3" />
+                        {member.checkIn
+                          ? `${member.checkIn}${member.checkOut ? ` → ${member.checkOut}` : " (en turno)"}`
+                          : "Pendiente de ingreso"}
+                      </div>
+                    </div>
+                    <span className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-medium border ${st.cls}`}>
+                      {st.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Top 5 Servicios Más Pedidos */}
+        <div className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 backdrop-blur-[6px] border border-[#c9b496] shadow-[0_12px_30px_-18px_rgba(75,46,82,0.22)]">
+          <div className="h-full rounded-[18px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-5 space-y-3.5 flex flex-col">
+            <div className="flex items-center justify-between border-b border-[#e5dac9] pb-2.5">
+              <h2 className="text-[11px] font-semibold uppercase tracking-[0.2em] text-ink flex items-center gap-2">
+                <Flame className="w-4 h-4 text-[#b45309]" />
+                Top Servicios del Periodo
+              </h2>
+            </div>
+
+            {summary.topServices.length === 0 ? (
+              <div className="flex-1 flex items-center justify-center p-5 rounded-xl bg-[#faf6f2] border border-dashed border-[#d9cbb7] text-xs text-sub text-center">
+                Aún no hay servicios registrados en este periodo.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {summary.topServices.map((srv, idx) => (
+                  <div
+                    key={`${srv.serviceName}-${idx}`}
+                    className="px-3 py-2.5 rounded-xl bg-[#faf6f2] border border-[#e5dac9] flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0 flex items-center gap-2.5">
+                      <span className="w-5 h-5 rounded-full bg-lilac text-plum text-[10px] font-semibold flex items-center justify-center shrink-0">
+                        {idx + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-medium text-ink truncate">{srv.serviceName}</div>
+                        <div className="text-[10px] text-sub truncate">
+                          {srv.categoryName} · {srv.count} {srv.count === 1 ? "vez" : "veces"}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="font-semibold text-[#15803d] tabular-nums shrink-0">
+                      {formatSoles(srv.revenueCents)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

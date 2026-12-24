@@ -1262,16 +1262,82 @@ export async function op_marcar_asistencia_qr(
 // ============================================================================
 // 7. op_dashboard_consolidado
 // ============================================================================
+function shiftIsoDate(isoDate: string, deltaDays: number): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getUTCDate()).padStart(2, "0");
+  return `${yy}-${mm}-${dd}`;
+}
+
+function resolvePreviousPeriod(
+  period: PeriodType,
+  startDate: string,
+  endDate: string
+): { prevStart: string; prevEnd: string; prevLabel: string } {
+  const [y, m, d] = startDate.split("-").map(Number);
+  if (period === "diario") {
+    const prev = shiftIsoDate(startDate, -1);
+    return { prevStart: prev, prevEnd: prev, prevLabel: "vs ayer" };
+  }
+  if (period === "quincenal") {
+    if (d <= 15) {
+      const prevLast = new Date(Date.UTC(y, m - 1, 0));
+      const py = prevLast.getUTCFullYear();
+      const pm = String(prevLast.getUTCMonth() + 1).padStart(2, "0");
+      const lastDay = String(prevLast.getUTCDate()).padStart(2, "0");
+      return {
+        prevStart: `${py}-${pm}-16`,
+        prevEnd: `${py}-${pm}-${lastDay}`,
+        prevLabel: "vs quincena ant.",
+      };
+    }
+    const mm = String(m).padStart(2, "0");
+    return {
+      prevStart: `${y}-${mm}-01`,
+      prevEnd: `${y}-${mm}-15`,
+      prevLabel: "vs quincena ant.",
+    };
+  }
+  if (period === "mensual") {
+    const prevLast = new Date(Date.UTC(y, m - 1, 0));
+    const py = prevLast.getUTCFullYear();
+    const pm = String(prevLast.getUTCMonth() + 1).padStart(2, "0");
+    const lastDay = String(prevLast.getUTCDate()).padStart(2, "0");
+    return {
+      prevStart: `${py}-${pm}-01`,
+      prevEnd: `${py}-${pm}-${lastDay}`,
+      prevLabel: "vs mes ant.",
+    };
+  }
+  const startMs = Date.UTC(y, m - 1, d);
+  const [ey, em, ed] = endDate.split("-").map(Number);
+  const endMs = Date.UTC(ey, em - 1, ed);
+  const spanDays = Math.max(1, Math.round((endMs - startMs) / 86400000) + 1);
+  return {
+    prevStart: shiftIsoDate(startDate, -spanDays),
+    prevEnd: shiftIsoDate(startDate, -1),
+    prevLabel: "vs periodo ant.",
+  };
+}
+
+function calcDeltaPct(current: number, previous: number): number | null {
+  if (previous === 0) return current === 0 ? 0 : null;
+  return Math.round(((current - previous) / Math.abs(previous)) * 100);
+}
+
 export async function op_dashboard_consolidado(
   env: AppEnv,
   params?: { period?: PeriodType; refDate?: string; endDate?: string }
 ): Promise<DashboardSummary> {
-  const dateRange = resolvePeriodRange(
-    params?.period ?? "diario",
-    params?.refDate,
-    params?.endDate
-  );
+  const period: PeriodType = params?.period ?? "diario";
+  const dateRange = resolvePeriodRange(period, params?.refDate, params?.endDate);
   const { startDate, endDate } = dateRange;
+  const { prevStart, prevEnd, prevLabel } = resolvePreviousPeriod(period, startDate, endDate);
+  const trendStart = period === "diario" ? shiftIsoDate(endDate, -6) : startDate;
+  const trendEnd = endDate;
+  const limaToday = getLimaNow().dateStr;
 
   const [
     apptKpiRes,
@@ -1285,6 +1351,13 @@ export async function op_dashboard_consolidado(
     lowStockRes,
     delServicesRes,
     delExpensesRes,
+    prevSummaryRes,
+    trendPayRes,
+    trendPosRes,
+    trendExpRes,
+    upcomingRes,
+    todayAttRes,
+    topServicesRes,
   ] = await env.DB.batch([
     // 1. KPIs de citas en rango
     env.DB.prepare(
@@ -1428,6 +1501,99 @@ export async function op_dashboard_consolidado(
        ORDER BY created_at DESC
        LIMIT 100`
     ),
+
+    // 12. Comparativo periodo anterior (1 sola consulta agregada)
+    env.DB.prepare(
+      `SELECT
+         (SELECT COUNT(*) FROM appointments
+          WHERE status != 'cancelada'
+            AND (payment_status IN ('parcial','total') OR advance_amount_cents > 0)
+            AND appointment_date BETWEEN ? AND ?) AS prev_confirmed,
+         (SELECT COALESCE(SUM(CASE WHEN payment_type = 'extorno' THEN -base_amount_cents ELSE base_amount_cents END), 0)
+          FROM appointment_payments
+          WHERE status = 'activo' AND paid_date BETWEEN ? AND ?) AS prev_appt_income,
+         (SELECT COALESCE(SUM(net_total_cents), 0)
+          FROM pos_sales
+          WHERE sale_date BETWEEN ? AND ?) AS prev_pos_income,
+         (SELECT COALESCE(SUM(amount_cents), 0)
+          FROM expenses
+          WHERE status = 'ACTIVO' AND expense_date BETWEEN ? AND ?) AS prev_expenses`
+    ).bind(prevStart, prevEnd, prevStart, prevEnd, prevStart, prevEnd, prevStart, prevEnd),
+
+    // 13. Tendencia diaria: cobros de citas por día
+    env.DB.prepare(
+      `SELECT paid_date AS d,
+              COALESCE(SUM(CASE WHEN payment_type = 'extorno' THEN -base_amount_cents ELSE base_amount_cents END), 0) AS cents
+       FROM appointment_payments
+       WHERE status = 'activo' AND paid_date BETWEEN ? AND ?
+       GROUP BY paid_date`
+    ).bind(trendStart, trendEnd),
+
+    // 14. Tendencia diaria: ventas POS por día
+    env.DB.prepare(
+      `SELECT sale_date AS d, COALESCE(SUM(net_total_cents), 0) AS cents
+       FROM pos_sales
+       WHERE sale_date BETWEEN ? AND ?
+       GROUP BY sale_date`
+    ).bind(trendStart, trendEnd),
+
+    // 15. Tendencia diaria: egresos activos por día
+    env.DB.prepare(
+      `SELECT expense_date AS d, COALESCE(SUM(amount_cents), 0) AS cents
+       FROM expenses
+       WHERE status = 'ACTIVO' AND expense_date BETWEEN ? AND ?
+       GROUP BY expense_date`
+    ).bind(trendStart, trendEnd),
+
+    // 16. Próximas citas activas de hoy (operación en vivo)
+    env.DB.prepare(
+      `SELECT
+         a.id,
+         a.appointment_code,
+         a.client_name,
+         a.start_time,
+         a.end_time,
+         a.balance_cents,
+         a.payment_status,
+         a.status,
+         GROUP_CONCAT(aps.service_name, ' · ') AS services_summary,
+         GROUP_CONCAT(DISTINCT aps.specialist_name) AS specialist_names
+       FROM appointments a
+       LEFT JOIN appointment_services aps ON aps.appointment_id = a.id AND aps.deleted_at IS NULL
+       WHERE a.appointment_date = ? AND a.status != 'cancelada'
+       GROUP BY a.id
+       ORDER BY a.start_time ASC
+       LIMIT 6`
+    ).bind(limaToday),
+
+    // 17. Asistencia en vivo del equipo hoy
+    env.DB.prepare(
+      `SELECT specialist_id, status, check_in, check_out, tardy_minutes
+       FROM attendances
+       WHERE work_date = ?`
+    ).bind(limaToday),
+
+    // 18. Top 5 servicios más vendidos en el periodo
+    env.DB.prepare(
+      `SELECT
+         aps.service_name,
+         aps.category_name,
+         COUNT(*) AS cnt,
+         COALESCE(SUM(
+           CASE
+             WHEN a.payment_status = 'total' THEN aps.service_price_cents
+             ELSE aps.advance_allocated_cents
+           END
+         ), 0) AS rev_cents
+       FROM appointment_services aps
+       JOIN appointments a ON a.id = aps.appointment_id
+       WHERE a.status != 'cancelada'
+         AND aps.deleted_at IS NULL
+         AND a.appointment_date BETWEEN ? AND ?
+       GROUP BY aps.service_name, aps.category_name
+       ORDER BY cnt DESC, rev_cents DESC
+       LIMIT 5`
+    ).bind(startDate, endDate),
   ]);
 
   const apptKpi = (apptKpiRes.results?.[0] as any) || {};
@@ -1569,12 +1735,106 @@ export async function op_dashboard_consolidado(
         b.servicesRevenueCents + b.posRevenueCents - (a.servicesRevenueCents + a.posRevenueCents)
     );
 
+  const confirmedAppointmentsCount = Number(apptKpi.confirmadas || 0);
+  const posSalesCount = Number(posK.sales_count || 0);
+  const totalTransactions = confirmedAppointmentsCount + posSalesCount;
+  const avgTicketCents =
+    totalTransactions > 0 ? Math.round(totalIncomeCents / totalTransactions / 100) * 100 : 0;
+
+  // Comparativo vs periodo anterior
+  const prevRow = (prevSummaryRes.results?.[0] as any) || {};
+  const prevTotalIncomeCents =
+    Number(prevRow.prev_appt_income || 0) + Number(prevRow.prev_pos_income || 0);
+  const prevExpensesTotalCents = Number(prevRow.prev_expenses || 0);
+  const prevNetProfitCents = prevTotalIncomeCents - prevExpensesTotalCents;
+  const prevConfirmedAppointmentsCount = Number(prevRow.prev_confirmed || 0);
+
+  // Tendencia diaria (ingresos vs egresos por día)
+  const incomeByDay = new Map<string, number>();
+  for (const r of (trendPayRes.results ?? []) as Array<{ d: string; cents: number }>) {
+    incomeByDay.set(r.d, (incomeByDay.get(r.d) ?? 0) + Number(r.cents || 0));
+  }
+  for (const r of (trendPosRes.results ?? []) as Array<{ d: string; cents: number }>) {
+    incomeByDay.set(r.d, (incomeByDay.get(r.d) ?? 0) + Number(r.cents || 0));
+  }
+  const expByDay = new Map<string, number>();
+  for (const r of (trendExpRes.results ?? []) as Array<{ d: string; cents: number }>) {
+    expByDay.set(r.d, Number(r.cents || 0));
+  }
+  const dailyTrend: DashboardSummary["dailyTrend"] = [];
+  let cursorDate = trendStart;
+  for (let guard = 0; guard < 35 && cursorDate <= trendEnd; guard++) {
+    const inc = incomeByDay.get(cursorDate) ?? 0;
+    const exp = expByDay.get(cursorDate) ?? 0;
+    const [, mm, dd] = cursorDate.split("-");
+    dailyTrend.push({
+      date: cursorDate,
+      label: `${dd}/${mm}`,
+      incomeCents: inc,
+      expensesCents: exp,
+      netCents: inc - exp,
+    });
+    cursorDate = shiftIsoDate(cursorDate, 1);
+  }
+
+  // Próximas citas de hoy
+  const upcomingAppointments: DashboardSummary["upcomingAppointments"] = (
+    (upcomingRes.results ?? []) as any[]
+  ).map((r) => ({
+    id: String(r.id),
+    appointmentCode: String(r.appointment_code || ""),
+    clientName: String(r.client_name || ""),
+    startTime: String(r.start_time || ""),
+    endTime: String(r.end_time || ""),
+    balanceCents: Number(r.balance_cents || 0),
+    paymentStatus: String(r.payment_status || "sin_pago"),
+    status: String(r.status || "programada"),
+    servicesSummary: String(r.services_summary || "Servicio"),
+    specialistNames: String(r.specialist_names || "—"),
+  }));
+
+  // Estado del equipo hoy (Asistencia QR)
+  const attTodayMap = new Map<string, any>();
+  for (const a of (todayAttRes.results ?? []) as any[]) {
+    attTodayMap.set(String(a.specialist_id), a);
+  }
+  const teamToday: DashboardSummary["teamToday"] = ((specialistsRes.results ?? []) as any[]).map(
+    (sp) => {
+      const att = attTodayMap.get(String(sp.id));
+      const rawStatus = att?.status as
+        | "presente"
+        | "tardanza"
+        | "en_permiso"
+        | "salida_emergencia"
+        | undefined;
+      return {
+        specialistId: String(sp.id),
+        fullName: String(sp.full_name),
+        specialty: String(sp.specialty),
+        status: rawStatus ?? "sin_marcar",
+        checkIn: att?.check_in ?? null,
+        checkOut: att?.check_out ?? null,
+        tardyMinutes: Number(att?.tardy_minutes || 0),
+      };
+    }
+  );
+
+  // Top 5 servicios más vendidos
+  const topServices: DashboardSummary["topServices"] = (
+    (topServicesRes.results ?? []) as any[]
+  ).map((r) => ({
+    serviceName: String(r.service_name || ""),
+    categoryName: String(r.category_name || ""),
+    count: Number(r.cnt || 0),
+    revenueCents: Number(r.rev_cents || 0),
+  }));
+
   return {
     dateRange,
     kpis: {
       appointmentsCount: Number(apptKpi.total_citas || 0),
-      confirmedAppointmentsCount: Number(apptKpi.confirmadas || 0),
-      posSalesCount: Number(posK.sales_count || 0),
+      confirmedAppointmentsCount,
+      posSalesCount,
       totalIncomeCents,
       salonSpaIncomeCents,
       micropigmentationIncomeCents: microIncomeCents,
@@ -1584,7 +1844,23 @@ export async function op_dashboard_consolidado(
       netProfitCents,
       cardSurchargeTotalCents: tarjetaSurchargeCents,
       pendingBalanceCents: Number(apptKpi.saldo_pendiente || 0),
+      avgTicketCents,
     },
+    comparison: {
+      prevLabel,
+      prevTotalIncomeCents,
+      prevExpensesTotalCents,
+      prevNetProfitCents,
+      prevConfirmedAppointmentsCount,
+      incomeDeltaPct: calcDeltaPct(totalIncomeCents, prevTotalIncomeCents),
+      expensesDeltaPct: calcDeltaPct(expensesTotalCents, prevExpensesTotalCents),
+      profitDeltaPct: calcDeltaPct(netProfitCents, prevNetProfitCents),
+      appointmentsDeltaPct: calcDeltaPct(confirmedAppointmentsCount, prevConfirmedAppointmentsCount),
+    },
+    dailyTrend,
+    upcomingAppointments,
+    teamToday,
+    topServices,
     paymentBreakdown: {
       efectivoCents: Number(payB.cash_cents || 0) + Number(posK.cash_cents || 0),
       yapeCents: Number(payB.yape_cents || 0) + Number(posK.yape_cents || 0),
