@@ -7,7 +7,6 @@ import {
   Award,
   Banknote,
   Check,
-  CreditCard,
   RefreshCw,
   Scissors,
   ShoppingCart,
@@ -377,7 +376,7 @@ export function DashboardClient({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div className="p-[3px] rounded-2xl border border-[#cfc0a8] bg-[#fffdfb]">
               <div className="relative overflow-hidden rounded-[13px] border border-[#e4dac8] bg-[#fdfbf9] p-3.5 space-y-1.5 min-h-[86px]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -415,58 +414,15 @@ export function DashboardClient({
                 </div>
               </div>
             </div>
-
-            <div className="p-[3px] rounded-2xl border border-[#cfc0a8] bg-[#fffdfb]">
-              <div className="relative overflow-hidden rounded-[13px] border border-[#e4dac8] bg-[#fdfbf9] p-3.5 space-y-1.5 min-h-[86px]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/images/dash-card-sprig.png"
-                  alt=""
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-0 right-0 w-16 h-auto mix-blend-multiply opacity-90"
-                />
-                <div className="relative z-10 flex items-center gap-2 text-xs text-[#5c4855]">
-                  <CreditCard className="w-4 h-4 text-sky-600" />
-                  <span>Tarjeta (Base Neta)</span>
-                </div>
-                <div className="relative z-10 text-xl font-medium text-ink tabular-nums">
-                  {formatSoles(summary.paymentBreakdown.tarjetaBaseCents)}
-                </div>
-              </div>
-            </div>
-
-            <div className="p-[3px] rounded-2xl border border-[#cfc0a8] bg-[#fffdfb]">
-              <div className="relative overflow-hidden rounded-[13px] border border-[#e4dac8] bg-[#fdfbf9] p-3.5 space-y-1.5 min-h-[86px]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/images/dash-card-sprig.png"
-                  alt=""
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-0 right-0 w-16 h-auto mix-blend-multiply opacity-90"
-                />
-                <div className="relative z-10 flex items-center gap-2 text-xs text-plum">
-                  <CreditCard className="w-4 h-4 text-plum" />
-                  <span>Recargo Tarjeta</span>
-                </div>
-                <div className="relative z-10 text-xl font-medium text-ink tabular-nums">
-                  {formatSoles(summary.paymentBreakdown.tarjetaSurchargeCents)}
-                </div>
-                <div className="relative z-10 text-[11px] text-sub tabular-nums">
-                  Total voucher POS: {formatSoles(summary.paymentBreakdown.tarjetaTotalCents)}
-                </div>
-              </div>
-            </div>
           </div>
 
-          {/* Barra proporcional de mezcla de pagos */}
+          {/* Barra proporcional de mezcla de pagos (Efectivo vs Yape) */}
           {(() => {
             const payTotal =
               summary.paymentBreakdown.efectivoCents +
-              summary.paymentBreakdown.yapeCents +
-              summary.paymentBreakdown.tarjetaBaseCents;
+              summary.paymentBreakdown.yapeCents;
             const pctCash = payTotal > 0 ? Math.round((summary.paymentBreakdown.efectivoCents / payTotal) * 100) : 0;
-            const pctYape = payTotal > 0 ? Math.round((summary.paymentBreakdown.yapeCents / payTotal) * 100) : 0;
-            const pctCard = payTotal > 0 ? Math.max(0, 100 - pctCash - pctYape) : 0;
+            const pctYape = payTotal > 0 ? Math.max(0, 100 - pctCash) : 0;
             return (
               <div className="space-y-1.5 pt-1">
                 <div className="h-2 w-full rounded-full bg-[#efe8e3] overflow-hidden flex border border-[#e2d7cd]">
@@ -482,11 +438,6 @@ export function DashboardClient({
                         style={{ width: `${pctYape}%` }}
                         title={`Yape ${pctYape}%`}
                       />
-                      <div
-                        className="h-full bg-sky-500 transition-all duration-500"
-                        style={{ width: `${pctCard}%` }}
-                        title={`Tarjeta ${pctCard}%`}
-                      />
                     </>
                   ) : (
                     <div className="h-full w-full bg-[#e4d9d5]/70" />
@@ -498,9 +449,6 @@ export function DashboardClient({
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-plum" /> Yape {pctYape}%
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-sky-600" /> Tarjeta {pctCard}%
                   </span>
                 </div>
               </div>

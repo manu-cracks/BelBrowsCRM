@@ -1,7 +1,6 @@
 import type { AppEnv } from "../cloudflare";
 import { AppError } from "../http-error";
 import {
-  calculateCardSurchargeCents,
   calculateServiceCommissionCents,
   distributeAdvanceStrictInteger,
 } from "../finance-math";
@@ -31,7 +30,7 @@ import type {
   SessionUser,
 } from "../types";
 
-const ALLOWED_PAYMENT_METHODS = new Set<PaymentMethod>(["efectivo", "yape", "tarjeta", "mixto"]);
+const ALLOWED_PAYMENT_METHODS = new Set<PaymentMethod>(["efectivo", "yape", "mixto"]);
 const ALLOWED_MODALITIES = new Set<AppointmentModality>(["cita_whatsapp", "sin_cita"]);
 
 /** Lectura directa de D1 para operaciones financieras críticas (evita consistencia eventual de KV). */
@@ -60,38 +59,44 @@ function buildPaymentSplit(params: {
   cardCents?: number;
   surchargePct: number;
 }) {
-  const { method, baseAmountCents, surchargePct } = params;
+  const { method, baseAmountCents } = params;
   if (!ALLOWED_PAYMENT_METHODS.has(method)) {
-    throw new AppError("Método de pago inválido.", 400);
+    throw new AppError(
+      "Método de pago no habilitado. Solo se permite Efectivo, Yape o Mixto (Efectivo + Yape).",
+      400
+    );
   }
+  if (Number(params.cardCents ?? 0) > 0) {
+    throw new AppError(
+      "El pago con tarjeta no está habilitado. Usa Efectivo, Yape o Mixto (Efectivo + Yape).",
+      400
+    );
+  }
+
   let cash = 0;
   let yape = 0;
-  let cardBase = 0;
 
   if (method === "efectivo") {
     cash = baseAmountCents;
   } else if (method === "yape") {
     yape = baseAmountCents;
-  } else if (method === "tarjeta") {
-    cardBase = baseAmountCents;
   } else {
     cash = Math.max(0, Math.round(params.cashCents ?? 0));
     yape = Math.max(0, Math.round(params.yapeCents ?? 0));
-    cardBase = Math.max(0, Math.round(params.cardCents ?? 0));
-    if (cash + yape + cardBase !== baseAmountCents) {
-      throw new AppError("En pago mixto, la suma de efectivo + Yape + tarjeta debe igualar el monto base.", 400);
+    if (cash + yape !== baseAmountCents) {
+      throw new AppError(
+        "En pago mixto, la suma de Efectivo + Yape debe igualar exactamente el monto a cobrar.",
+        400
+      );
     }
   }
-
-  const cardSurchargeCents = calculateCardSurchargeCents(cardBase, surchargePct);
-  const totalChargedCents = baseAmountCents + cardSurchargeCents;
 
   return {
     cashCents: cash,
     yapeCents: yape,
-    cardBaseCents: cardBase,
-    cardSurchargeCents,
-    totalChargedCents,
+    cardBaseCents: 0,
+    cardSurchargeCents: 0,
+    totalChargedCents: baseAmountCents,
   };
 }
 
@@ -227,6 +232,21 @@ export async function op_registrar_cita_completa(
     };
   });
 
+  // Validar que dos servicios dentro de la MISMA cita no solapen a la misma especialista (QA-05)
+  for (let i = 0; i < resolvedItems.length; i++) {
+    for (let j = i + 1; j < resolvedItems.length; j++) {
+      const a = resolvedItems[i];
+      const b = resolvedItems[j];
+      if (a.specialistId === b.specialistId && a.startMin < b.endMin && a.endMin > b.startMin) {
+        throw new AppError(
+          `${a.specialistName} tiene dos servicios solapados en esta misma cita (${a.startTime}-${a.endTime} y ${b.startTime}-${b.endTime}).`,
+          409,
+          "SPECIALIST_OVERLAP"
+        );
+      }
+    }
+  }
+
   // Validar en servidor que ninguna especialista tenga citas solapadas en la fecha/hora
   const existingSlotsRes = await env.DB.prepare(
     `SELECT aps.specialist_id, aps.start_time, aps.end_time
@@ -319,8 +339,8 @@ export async function op_registrar_cita_completa(
         appointmentId,
         code,
         input.modality,
-        input.clientName.trim(),
-        input.clientPhone.trim(),
+        clientName,
+        clientPhone,
         input.appointmentDate,
         input.startTime,
         overallEndTime,
@@ -675,21 +695,60 @@ export async function op_aprobar_extorno_servicio(
     ),
   ];
 
-  // Si el adelanto excede el nuevo total, registrar extorno compensatorio en appointment_payments
+  // Si el adelanto excede el nuevo total, registrar extorno respetando el método real pagado (QA-02)
   if (refundCents > 0) {
+    const paidByMethod = await env.DB.prepare(
+      `SELECT
+         COALESCE(SUM(CASE WHEN payment_type = 'extorno' THEN -cash_cents ELSE cash_cents END), 0) AS net_cash,
+         COALESCE(SUM(CASE WHEN payment_type = 'extorno' THEN -yape_cents ELSE yape_cents END), 0) AS net_yape,
+         COALESCE(SUM(CASE WHEN payment_type = 'extorno' THEN -card_cents ELSE card_cents END), 0) AS net_card
+       FROM appointment_payments
+       WHERE appointment_id = ? AND status = 'activo'`
+    )
+      .bind(target.appointment_id)
+      .first<{ net_cash: number; net_yape: number; net_card: number }>();
+
+    let remainingRefund = refundCents;
+    const availYape = Math.max(0, Number(paidByMethod?.net_yape || 0));
+    const availCash = Math.max(0, Number(paidByMethod?.net_cash || 0));
+    const availCard = Math.max(0, Number(paidByMethod?.net_card || 0));
+
+    const refundYape = Math.min(remainingRefund, availYape);
+    remainingRefund -= refundYape;
+    const refundCash = Math.min(remainingRefund, availCash);
+    remainingRefund -= refundCash;
+    const refundCard = Math.min(remainingRefund, availCard);
+    remainingRefund -= refundCard;
+    // Residuo de seguridad (si hubiera desajuste heredado) va a efectivo
+    const finalRefundCash = refundCash + remainingRefund;
+
+    const usedMethods =
+      (finalRefundCash > 0 ? 1 : 0) + (refundYape > 0 ? 1 : 0) + (refundCard > 0 ? 1 : 0);
+    const refundMethod: PaymentMethod =
+      usedMethods > 1
+        ? "mixto"
+        : refundYape > 0
+          ? "yape"
+          : refundCard > 0
+            ? "tarjeta"
+            : "efectivo";
+
     stmts.push(
       env.DB.prepare(
         `INSERT INTO appointment_payments (
           id, appointment_id, payment_method, base_amount_cents, card_surcharge_cents,
           total_charged_cents, cash_cents, yape_cents, card_cents, payment_type,
           notes, registered_by, paid_at, paid_date, status
-        ) VALUES (?, ?, 'efectivo', ?, 0, ?, ?, 0, 0, 'extorno', ?, ?, ?, ?, 'activo')`
+        ) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, 'extorno', ?, ?, ?, ?, 'activo')`
       ).bind(
         newId("pay"),
         target.appointment_id,
+        refundMethod,
         refundCents,
         refundCents,
-        refundCents,
+        finalRefundCash,
+        refundYape,
+        refundCard,
         `Extorno automático por eliminación de servicio: ${target.service_name}`,
         user.id,
         lima.isoLima,
@@ -768,18 +827,37 @@ export async function op_procesar_venta_pos(
     for (const sp of spRes.results ?? []) specMap.set(sp.id, sp.full_name);
   }
 
+  // Acumular cantidad total por producto para evitar bypass con líneas duplicadas (QA-06)
+  const totalQtyByProduct = new Map<string, number>();
+  for (const item of input.items) {
+    const qty = Math.round(item.quantity);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      throw new AppError("La cantidad debe ser mayor a 0.", 400);
+    }
+    totalQtyByProduct.set(item.productId, (totalQtyByProduct.get(item.productId) ?? 0) + qty);
+  }
+
+  for (const [productId, totalQty] of totalQtyByProduct.entries()) {
+    const prod = prodMap.get(productId);
+    if (!prod) throw new AppError("Producto no encontrado o inactivo.", 404);
+    if (prod.use_type === "consumo_interno") {
+      throw new AppError(
+        `"${prod.name}" es de consumo interno exclusivo y no se puede vender en POS.`,
+        400
+      );
+    }
+    if (prod.stock < totalQty) {
+      throw new AppError(
+        `Stock insuficiente para "${prod.name}": disponible ${prod.stock}, solicitado ${totalQty}.`,
+        400
+      );
+    }
+  }
+
   let subtotalCents = 0;
   const resolvedItems = input.items.map((item) => {
     const qty = Math.round(item.quantity);
-    if (qty <= 0) throw new Error("La cantidad debe ser mayor a 0.");
-    const prod = prodMap.get(item.productId);
-    if (!prod) throw new Error("Producto no encontrado o inactivo.");
-    if (prod.use_type === "consumo_interno") {
-      throw new Error(`"${prod.name}" es de consumo interno exclusivo y no se puede vender en POS.`);
-    }
-    if (prod.stock < qty) {
-      throw new Error(`Stock insuficiente para "${prod.name}": disponible ${prod.stock}, solicitado ${qty}.`);
-    }
+    const prod = prodMap.get(item.productId)!;
 
     const lineSubtotal = Number(prod.price_cents) * qty;
     subtotalCents += lineSubtotal;
@@ -917,17 +995,19 @@ export async function op_registrar_consumo_interno(
   }
 ) {
   const qty = Math.round(input.quantity);
-  if (qty <= 0) throw new Error("La cantidad retirada debe ser mayor a cero.");
+  if (!Number.isFinite(qty) || qty <= 0) {
+    throw new AppError("La cantidad retirada debe ser mayor a cero.", 400);
+  }
   if (!input.specialistId || !input.areaDestination.trim()) {
-    throw new Error("Especialista responsable y área de destino son obligatorios.");
+    throw new AppError("Especialista responsable y área de destino son obligatorios.", 400);
   }
 
   const prod = await env.DB.prepare("SELECT * FROM products WHERE id = ? AND is_active = 1")
     .bind(input.productId)
     .first<ProductRecord>();
-  if (!prod) throw new Error("Producto o insumo no encontrado.");
+  if (!prod) throw new AppError("Producto o insumo no encontrado.", 404);
   if (prod.stock < qty) {
-    throw new Error(`Stock insuficiente para "${prod.name}": disponible ${prod.stock}.`);
+    throw new AppError(`Stock insuficiente para "${prod.name}": disponible ${prod.stock}.`, 400);
   }
 
   const spec = await env.DB.prepare("SELECT full_name FROM specialists WHERE id = ?")
@@ -975,7 +1055,7 @@ export async function op_marcar_asistencia_qr(
     .bind(input.qrOrSpecialistId.trim(), input.qrOrSpecialistId.trim())
     .first<any>();
   if (!spec) {
-    throw new Error("Código QR o especialista no reconocido / inactivo.");
+    throw new AppError("Código QR o especialista no reconocido / inactivo.", 404);
   }
 
   const [attSettings, bonusSettings] = await Promise.all([
@@ -993,7 +1073,10 @@ export async function op_marcar_asistencia_qr(
 
   if (input.action === "entrada") {
     if (existing) {
-      throw new Error(`${spec.full_name} ya registró su entrada hoy a las ${existing.check_in}.`);
+      throw new AppError(
+        `${spec.full_name} ya registró su entrada hoy a las ${existing.check_in}.`,
+        409
+      );
     }
     const punctuality = calculatePunctuality(lima.timeStr, shift.entryMinutes, shift.entryTolerance);
     const attId = newId("att");
@@ -1041,7 +1124,7 @@ export async function op_marcar_asistencia_qr(
       .bind(existing.id)
       .first();
     if (openBreak) {
-      throw new Error(`${spec.full_name} ya tiene una pausa abierta sin cerrar.`);
+      throw new AppError(`${spec.full_name} ya tiene una pausa abierta sin cerrar.`, 409);
     }
     const reason = (input.reason as BreakReason) || "almuerzo";
     await env.DB.batch([
@@ -1063,7 +1146,7 @@ export async function op_marcar_asistencia_qr(
       .bind(existing.id)
       .first<any>();
     if (!openBreak) {
-      throw new Error(`${spec.full_name} no tiene ninguna pausa activa.`);
+      throw new AppError(`${spec.full_name} no tiene ninguna pausa activa.`, 400);
     }
     const dur = Math.max(0, timeToMinutes(lima.timeStr) - timeToMinutes(openBreak.start_time));
     const newAbsence = Number(existing.absence_minutes || 0) + dur;
@@ -1089,7 +1172,7 @@ export async function op_marcar_asistencia_qr(
   // Salida definitiva o salida de emergencia
   const isEmergency = input.action === "emergencia";
   if (isEmergency && !input.notes?.trim() && !input.reason?.trim()) {
-    throw new Error("Debes especificar el motivo de la salida de emergencia.");
+    throw new AppError("Debes especificar el motivo de la salida de emergencia.", 400);
   }
 
   // Si tenía una pausa abierta al momento de salir, cerrarla automáticamente
@@ -1208,26 +1291,28 @@ export async function op_dashboard_consolidado(
        WHERE status = 'activo' AND paid_date BETWEEN ? AND ?`
     ).bind(startDate, endDate),
 
-    // 3. Producción por unidad / categoría / subcategoría (sobre ítems activos con recaudación efectiva)
+    // 3. Servicios de citas que tuvieron cobros/extornos en el periodo (base caja: paid_date) (QA-01)
     env.DB.prepare(
-      `SELECT
+      `WITH period_appts AS (
+         SELECT
+           appointment_id,
+           COALESCE(SUM(CASE WHEN payment_type = 'extorno' THEN -base_amount_cents ELSE base_amount_cents END), 0) AS net_paid_cents
+         FROM appointment_payments
+         WHERE status = 'activo' AND paid_date BETWEEN ? AND ?
+         GROUP BY appointment_id
+         HAVING net_paid_cents != 0
+       )
+       SELECT
+         pa.appointment_id,
+         pa.net_paid_cents,
          aps.business_unit,
          aps.category_name,
          COALESCE(aps.subcategory_name, 'General') AS subcategory_name,
-         COUNT(*) AS srv_count,
-         COALESCE(SUM(
-           CASE
-             WHEN a.payment_status = 'total' THEN aps.service_price_cents
-             ELSE aps.advance_allocated_cents
-           END
-         ), 0) AS collected_cents
-       FROM appointment_services aps
-       JOIN appointments a ON a.id = aps.appointment_id
-       WHERE a.status != 'cancelada'
-         AND aps.deleted_at IS NULL
-         AND a.appointment_date BETWEEN ? AND ?
-         AND (a.payment_status IN ('parcial','total') OR a.advance_amount_cents > 0)
-       GROUP BY aps.business_unit, aps.category_name, COALESCE(aps.subcategory_name, 'General')`
+         aps.service_price_cents,
+         aps.deleted_at
+       FROM period_appts pa
+       JOIN appointment_services aps ON aps.appointment_id = pa.appointment_id
+       ORDER BY pa.appointment_id, aps.created_at ASC`
     ).bind(startDate, endDate),
 
     // 4. Ventas POS en rango
@@ -1251,7 +1336,7 @@ export async function op_dashboard_consolidado(
        WHERE status = 'ACTIVO' AND expense_date BETWEEN ? AND ?`
     ).bind(startDate, endDate),
 
-    // 6. Ranking de servicios por especialista
+    // 6. Ranking de servicios por especialista (comisión solo si la cita está pagada al 100%) (QA-03)
     env.DB.prepare(
       `SELECT
          aps.specialist_id,
@@ -1264,7 +1349,7 @@ export async function op_dashboard_consolidado(
          ), 0) AS revenue_cents,
          COALESCE(SUM(
            CASE
-             WHEN aps.business_unit = 'salon_spa' AND (a.payment_status = 'total' OR a.advance_amount_cents > 0)
+             WHEN aps.business_unit = 'salon_spa' AND a.payment_status = 'total'
                THEN aps.commission_cents
              ELSE 0
            END
@@ -1279,12 +1364,18 @@ export async function op_dashboard_consolidado(
        GROUP BY aps.specialist_id`
     ).bind(startDate, endDate),
 
-    // 7. Ranking POS por especialista
+    // 7. Ranking POS por especialista (neto descontando descuento proporcionalmente) (QA-04)
     env.DB.prepare(
       `SELECT
          psi.specialist_id,
          COALESCE(SUM(psi.quantity), 0) AS units_sold,
-         COALESCE(SUM(psi.subtotal_cents), 0) AS revenue_cents,
+         COALESCE(SUM(
+           CASE
+             WHEN ps.subtotal_cents > 0
+               THEN CAST(ROUND(psi.subtotal_cents * 1.0 * ps.net_total_cents / ps.subtotal_cents) AS INTEGER)
+             ELSE psi.subtotal_cents
+           END
+         ), 0) AS revenue_cents,
          COALESCE(SUM(psi.commission_cents), 0) AS commission_cents
        FROM pos_sale_items psi
        JOIN pos_sales ps ON ps.id = psi.sale_id
@@ -1347,24 +1438,74 @@ export async function op_dashboard_consolidado(
   let salonServicesCents = 0;
   let microIncomeCents = 0;
 
-  for (const row of (unitServicesRes.results ?? []) as any[]) {
-    const cnt = Number(row.srv_count || 0);
-    const col = Number(row.collected_cents || 0);
-    if (row.business_unit === "micropigmentacion") {
-      microIncomeCents += col;
-      const prev = microSubMap.get(row.subcategory_name) ?? { servicesCount: 0, collectedCents: 0 };
-      microSubMap.set(row.subcategory_name, {
-        servicesCount: prev.servicesCount + cnt,
-        collectedCents: prev.collectedCents + col,
-      });
-    } else {
-      salonServicesCents += col;
-      const prev = salonCatMap.get(row.category_name) ?? { servicesCount: 0, collectedCents: 0 };
-      salonCatMap.set(row.category_name, {
-        servicesCount: prev.servicesCount + cnt,
-        collectedCents: prev.collectedCents + col,
-      });
+  // Agrupar servicios por cita y prorratear exactamente el monto neto cobrado en el periodo (QA-01)
+  const paidByAppt = new Map<
+    string,
+    {
+      netPaidCents: number;
+      rows: Array<{
+        business_unit: string;
+        category_name: string;
+        subcategory_name: string;
+        service_price_cents: number;
+        deleted_at: string | null;
+      }>;
     }
+  >();
+
+  for (const row of (unitServicesRes.results ?? []) as any[]) {
+    const apptId = String(row.appointment_id);
+    let bucket = paidByAppt.get(apptId);
+    if (!bucket) {
+      bucket = { netPaidCents: Number(row.net_paid_cents || 0), rows: [] };
+      paidByAppt.set(apptId, bucket);
+    }
+    bucket.rows.push({
+      business_unit: String(row.business_unit),
+      category_name: String(row.category_name),
+      subcategory_name: String(row.subcategory_name || "General"),
+      service_price_cents: Number(row.service_price_cents || 0),
+      deleted_at: row.deleted_at ?? null,
+    });
+  }
+
+  for (const { netPaidCents, rows } of paidByAppt.values()) {
+    const activeRows = rows.filter((r) => !r.deleted_at);
+    const targetRows = activeRows.length > 0 ? activeRows : rows;
+    if (targetRows.length === 0 || netPaidCents === 0) continue;
+
+    const sign = netPaidCents < 0 ? -1 : 1;
+    const absAmount = Math.abs(netPaidCents);
+    const totalTargetPrice = targetRows.reduce((acc, r) => acc + Math.max(0, r.service_price_cents), 0);
+
+    // Si el pago excede la suma de precios (caso borde), prorratear sobre el total real
+    const allocs =
+      totalTargetPrice >= absAmount
+        ? distributeAdvanceStrictInteger(
+            targetRows.map((r) => ({ price_cents: r.service_price_cents })),
+            absAmount
+          )
+        : targetRows.map((r, idx) => (idx === 0 ? absAmount : 0));
+
+    targetRows.forEach((r, idx) => {
+      const col = sign * (allocs[idx] ?? 0);
+      const cnt = sign > 0 ? 1 : 0;
+      if (r.business_unit === "micropigmentacion") {
+        microIncomeCents += col;
+        const prev = microSubMap.get(r.subcategory_name) ?? { servicesCount: 0, collectedCents: 0 };
+        microSubMap.set(r.subcategory_name, {
+          servicesCount: prev.servicesCount + cnt,
+          collectedCents: prev.collectedCents + col,
+        });
+      } else {
+        salonServicesCents += col;
+        const prev = salonCatMap.get(r.category_name) ?? { servicesCount: 0, collectedCents: 0 };
+        salonCatMap.set(r.category_name, {
+          servicesCount: prev.servicesCount + cnt,
+          collectedCents: prev.collectedCents + col,
+        });
+      }
+    });
   }
 
   const posIncomeCents = Number(posK.net_total_cents || 0);

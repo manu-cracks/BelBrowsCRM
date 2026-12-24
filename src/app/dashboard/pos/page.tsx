@@ -670,19 +670,18 @@ export default function PosPage() {
               >
                 <option value="efectivo">Efectivo</option>
                 <option value="yape">Yape</option>
-                <option value="tarjeta">Tarjeta (+{surchargePct}%)</option>
-                <option value="mixto">Mixto</option>
+                <option value="mixto">Mixto (Efectivo + Yape)</option>
               </select>
 
               {paymentMethod === "mixto" && (
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
                   <input
                     type="number"
                     min="0"
                     step="0.5"
                     value={mixCash}
                     onChange={(e) => setMixCash(e.target.value)}
-                    placeholder="Efectivo"
+                    placeholder="Efectivo S/"
                     className="px-2 py-1.5 rounded-lg bg-paper border border-line text-ink"
                   />
                   <input
@@ -691,16 +690,7 @@ export default function PosPage() {
                     step="0.5"
                     value={mixYape}
                     onChange={(e) => setMixYape(e.target.value)}
-                    placeholder="Yape"
-                    className="px-2 py-1.5 rounded-lg bg-paper border border-line text-ink"
-                  />
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.5"
-                    value={mixCard}
-                    onChange={(e) => setMixCard(e.target.value)}
-                    placeholder="Tarjeta"
+                    placeholder="Yape S/"
                     className="px-2 py-1.5 rounded-lg bg-paper border border-line text-ink"
                   />
                 </div>
@@ -710,17 +700,9 @@ export default function PosPage() {
                 <span>Total Neto:</span>
                 <strong>{formatSoles(netTotalCents)}</strong>
               </div>
-              {cardSurchargeCents > 0 && (
-                <div className="flex justify-between text-plum-soft">
-                  <span>Recargo Tarjeta (+{surchargePct}%):</span>
-                  <strong>{formatSoles(cardSurchargeCents)}</strong>
-                </div>
-              )}
               <div className="flex justify-between text-sm font-medium text-ink border-t border-line pt-2">
                 <span>Total a Cobrar:</span>
-                <span className="text-emerald-600">
-                  {formatSoles(netTotalCents + cardSurchargeCents)}
-                </span>
+                <span className="text-emerald-600">{formatSoles(netTotalCents)}</span>
               </div>
             </div>
 

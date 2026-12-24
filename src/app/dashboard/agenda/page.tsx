@@ -871,26 +871,20 @@ export default function AgendaPage() {
                   onChange={(e) => setInitialMethod(e.target.value as PaymentMethod)}
                   className="w-full px-3 py-2 rounded-xl bg-card border border-line text-xs text-ink"
                 >
-                  <option value="yape">Yape</option>
                   <option value="efectivo">Efectivo</option>
-                  <option value="tarjeta">Tarjeta (+{surchargePct}%)</option>
-                  <option value="mixto">Mixto</option>
+                  <option value="yape">Yape</option>
+                  <option value="mixto">Mixto (Efectivo + Yape)</option>
                 </select>
               </div>
 
               <div className="text-xs flex flex-col justify-center">
-                {initSurchargeCents > 0 && (
-                  <div className="text-plum-soft font-medium">
-                    Recargo Tarjeta (+{surchargePct}%): {formatSoles(initSurchargeCents)}
-                  </div>
-                )}
                 <div className="text-body">
-                  Total a cobrar ahora: <strong>{formatSoles(initPayCents + initSurchargeCents)}</strong>
+                  Total a cobrar ahora: <strong>{formatSoles(initPayCents)}</strong>
                 </div>
               </div>
 
               {initialMethod === "mixto" && (
-                <div className="sm:col-span-3 grid grid-cols-3 gap-2 pt-2 border-t border-line">
+                <div className="sm:col-span-3 grid grid-cols-2 gap-2 pt-2 border-t border-line">
                   <input
                     type="number"
                     min="0"
@@ -907,15 +901,6 @@ export default function AgendaPage() {
                     value={mixYape}
                     onChange={(e) => setMixYape(e.target.value)}
                     placeholder="Yape S/"
-                    className="px-3 py-1.5 rounded-lg bg-card border border-line text-xs text-ink"
-                  />
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.5"
-                    value={mixCard}
-                    onChange={(e) => setMixCard(e.target.value)}
-                    placeholder="Tarjeta S/"
                     className="px-3 py-1.5 rounded-lg bg-card border border-line text-xs text-ink"
                   />
                 </div>
@@ -984,20 +969,19 @@ export default function AgendaPage() {
                 >
                   <option value="efectivo">Efectivo</option>
                   <option value="yape">Yape</option>
-                  <option value="tarjeta">Tarjeta (+{surchargePct}%)</option>
-                  <option value="mixto">Mixto</option>
+                  <option value="mixto">Mixto (Efectivo + Yape)</option>
                 </select>
               </div>
 
               {payMethod === "mixto" && (
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   <input
                     type="number"
                     min="0"
                     step="0.1"
                     value={payMixCash}
                     onChange={(e) => setPayMixCash(e.target.value)}
-                    placeholder="Efectivo"
+                    placeholder="Efectivo S/"
                     className="px-2.5 py-1.5 rounded-lg bg-paper border border-line text-xs text-ink"
                   />
                   <input
@@ -1006,25 +990,9 @@ export default function AgendaPage() {
                     step="0.1"
                     value={payMixYape}
                     onChange={(e) => setPayMixYape(e.target.value)}
-                    placeholder="Yape"
+                    placeholder="Yape S/"
                     className="px-2.5 py-1.5 rounded-lg bg-paper border border-line text-xs text-ink"
                   />
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.1"
-                    value={payMixCard}
-                    onChange={(e) => setPayMixCard(e.target.value)}
-                    placeholder="Tarjeta"
-                    className="px-2.5 py-1.5 rounded-lg bg-paper border border-line text-xs text-ink"
-                  />
-                </div>
-              )}
-
-              {paySurchargePreview > 0 && (
-                <div className="p-2.5 rounded-xl bg-lilac border border-plum/30 text-xs text-plum-soft">
-                  Recargo Tarjeta (+{surchargePct}%): <strong>{formatSoles(paySurchargePreview)}</strong> ·
-                  Total POS: <strong>{formatSoles(solesToCents(payAmountSoles) + paySurchargePreview)}</strong>
                 </div>
               )}
             </div>

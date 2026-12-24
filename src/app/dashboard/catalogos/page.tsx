@@ -740,17 +740,6 @@ export default function CatalogosPage() {
                 className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-ink"
               />
             </div>
-            <div>
-              <label className="text-sub block mb-1">Recargo Pago Tarjeta (%)</label>
-              <input
-                type="number"
-                min="0"
-                step="0.5"
-                value={cfgCardPct}
-                onChange={(e) => setCfgCardPct(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-ink"
-              />
-            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
