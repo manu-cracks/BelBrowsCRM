@@ -261,13 +261,14 @@ export function DashboardClient({
         />
       )}
 
-      {/* 1. KPIs Financieros del Día con doble marco champagne y medallón botánico */}
+      {/* 1. KPIs Financieros del Día con doble marco champagne, semáforo visual y medallón botánico */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {/* KPI 1: Citas del Periodo (celeste sereno + ámbar si hay saldo por cobrar) */}
         <div
           className="p-[4px] rounded-[20px] bg-[#fffdfb]/92 backdrop-blur-[6px] border border-[#c9b496] shadow-[0_12px_30px_-18px_rgba(75,46,82,0.24)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float animate-fade-up"
           style={{ animationDelay: "0ms" }}
         >
-          <div className="relative h-full overflow-hidden rounded-[16px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-4 space-y-2">
+          <div className="relative h-full overflow-hidden rounded-[16px] border border-[#cddbeb] bg-gradient-to-br from-[#f9fbfe] via-[#f5f9fd] to-[#edf4fb] p-4 space-y-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/images/dash-kpi-1.png"
@@ -275,7 +276,7 @@ export function DashboardClient({
               aria-hidden="true"
               className="pointer-events-none absolute top-0 right-0 w-[96px] h-auto mix-blend-multiply"
             />
-            <div className="relative z-10 pr-20 text-[10px] font-medium uppercase tracking-[0.18em] text-[#6d5966]">
+            <div className="relative z-10 pr-20 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#355c82]">
               Citas del Periodo
             </div>
             <div className="relative z-10 font-display text-3xl font-normal text-ink tabular-nums">
@@ -286,16 +287,25 @@ export function DashboardClient({
             </div>
             <div className="relative z-10 text-[11px] text-[#5c4855] tabular-nums">
               Por cobrar en citas:{" "}
-              <span className="text-ink font-medium">{formatSoles(summary.kpis.pendingBalanceCents)}</span>
+              <span
+                className={
+                  summary.kpis.pendingBalanceCents > 0
+                    ? "text-[#b45309] font-semibold"
+                    : "text-ink font-medium"
+                }
+              >
+                {formatSoles(summary.kpis.pendingBalanceCents)}
+              </span>
             </div>
           </div>
         </div>
 
+        {/* KPI 2: Ingresos Totales (tinte verde ingreso) */}
         <div
           className="p-[4px] rounded-[20px] bg-[#fffdfb]/92 backdrop-blur-[6px] border border-[#c9b496] shadow-[0_12px_30px_-18px_rgba(75,46,82,0.24)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float animate-fade-up"
           style={{ animationDelay: "50ms" }}
         >
-          <div className="relative h-full overflow-hidden rounded-[16px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-4 space-y-2">
+          <div className="relative h-full overflow-hidden rounded-[16px] border border-[#bfe3cc] bg-gradient-to-br from-[#f6fcf8] via-[#f0faf3] to-[#e6f6ec] p-4 space-y-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/images/dash-kpi-2.png"
@@ -303,23 +313,24 @@ export function DashboardClient({
               aria-hidden="true"
               className="pointer-events-none absolute top-0 right-0 w-[86px] h-auto mix-blend-multiply"
             />
-            <div className="relative z-10 pr-20 text-[10px] font-medium uppercase tracking-[0.18em] text-[#6d5966]">
+            <div className="relative z-10 pr-20 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#15803d]">
               Ingresos Totales (Neto)
             </div>
-            <div className="relative z-10 font-display text-3xl font-normal text-ink tabular-nums">
+            <div className="relative z-10 font-display text-3xl font-normal text-[#15803d] tabular-nums">
               <AnimatedSoles cents={summary.kpis.totalIncomeCents} />
             </div>
-            <div className="relative z-10 text-[11px] text-[#5c4855] tabular-nums">
+            <div className="relative z-10 text-[11px] text-[#3f5d4a] tabular-nums">
               Salón &amp; Spa {formatSoles(summary.kpis.salonSpaIncomeCents)} · Micro {formatSoles(summary.kpis.micropigmentationIncomeCents)}
             </div>
           </div>
         </div>
 
+        {/* KPI 3: Egresos Activos (tinte rojo sutil + texto rojo intenso) */}
         <div
-          className="p-[4px] rounded-[20px] bg-[#fffdfb]/92 backdrop-blur-[6px] border border-[#c9b496] shadow-[0_12px_30px_-18px_rgba(75,46,82,0.24)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float animate-fade-up"
+          className="p-[4px] rounded-[20px] bg-[#fffdfb]/92 backdrop-blur-[6px] border border-[#e0a6a6] shadow-[0_12px_30px_-18px_rgba(185,28,28,0.22)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float animate-fade-up"
           style={{ animationDelay: "100ms" }}
         >
-          <div className="relative h-full overflow-hidden rounded-[16px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-4 space-y-2">
+          <div className="relative h-full overflow-hidden rounded-[16px] border border-[#f5b8b8] bg-gradient-to-br from-[#fff6f6] via-[#ffeded] to-[#fee2e2] p-4 space-y-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/images/dash-kpi-3.png"
@@ -327,23 +338,32 @@ export function DashboardClient({
               aria-hidden="true"
               className="pointer-events-none absolute top-0 right-0 w-[100px] h-auto mix-blend-multiply"
             />
-            <div className="relative z-10 pr-20 text-[10px] font-medium uppercase tracking-[0.18em] text-[#6d5966]">
+            <div className="relative z-10 pr-20 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#b91c1c]">
               Egresos Activos
             </div>
-            <div className="relative z-10 font-display text-3xl font-normal text-rose-700 tabular-nums">
+            <div className="relative z-10 font-display text-3xl font-medium text-[#dc2626] tabular-nums">
               <AnimatedSoles cents={summary.kpis.expensesTotalCents} />
             </div>
-            <div className="relative z-10 text-[11px] text-[#5c4855] tabular-nums">
+            <div className="relative z-10 text-[11px] text-[#8f2d2d] tabular-nums">
               {summary.kpis.expensesCount} gastos registrados (excluye anulados)
             </div>
           </div>
         </div>
 
+        {/* KPI 4: Ganancia Neta Real (champagne cálido si >= 0, rojo alerta si < 0) */}
         <div
-          className="p-[4px] rounded-[20px] bg-[#fffdfb]/92 backdrop-blur-[6px] border border-[#c9b496] shadow-[0_12px_30px_-18px_rgba(75,46,82,0.24)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float animate-fade-up"
+          className={`p-[4px] rounded-[20px] bg-[#fffdfb]/92 backdrop-blur-[6px] border shadow-[0_12px_30px_-18px_rgba(75,46,82,0.24)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float animate-fade-up ${
+            summary.kpis.netProfitCents < 0 ? "border-[#e0a6a6]" : "border-[#c9b496]"
+          }`}
           style={{ animationDelay: "150ms" }}
         >
-          <div className="relative h-full overflow-hidden rounded-[16px] border border-[#ddd0bc] bg-gradient-to-br from-[#fffdfb] via-[#fcf8f5] to-[#f6efe7] p-4 space-y-2">
+          <div
+            className={`relative h-full overflow-hidden rounded-[16px] border p-4 space-y-2 ${
+              summary.kpis.netProfitCents < 0
+                ? "border-[#f5b8b8] bg-gradient-to-br from-[#fff6f6] via-[#ffeded] to-[#fee2e2]"
+                : "border-[#ddd0bc] bg-gradient-to-br from-[#fffdfb] via-[#fcf8f5] to-[#f6efe7]"
+            }`}
+          >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/images/dash-kpi-4.png"
@@ -351,10 +371,18 @@ export function DashboardClient({
               aria-hidden="true"
               className="pointer-events-none absolute top-0 right-0 w-[102px] h-auto mix-blend-multiply"
             />
-            <div className="relative z-10 pr-20 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink">
+            <div
+              className={`relative z-10 pr-20 text-[10px] font-semibold uppercase tracking-[0.18em] ${
+                summary.kpis.netProfitCents < 0 ? "text-[#b91c1c]" : "text-plum"
+              }`}
+            >
               Ganancia Neta Real
             </div>
-            <div className="relative z-10 font-display text-3xl font-normal text-ink tabular-nums">
+            <div
+              className={`relative z-10 font-display text-3xl font-normal tabular-nums ${
+                summary.kpis.netProfitCents < 0 ? "text-[#dc2626] font-medium" : "text-ink"
+              }`}
+            >
               <AnimatedSoles cents={summary.kpis.netProfitCents} />
             </div>
             <div className="relative z-10 text-[11px] text-[#5c4855]">
@@ -364,7 +392,7 @@ export function DashboardClient({
         </div>
       </div>
 
-      {/* 2. Arqueo por Método de Pago con doble marco champagne y ramas doradas */}
+      {/* 2. Arqueo por Método de Pago con referencias visuales: Efectivo (Verde) y Yape (Morado) */}
       <div className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 backdrop-blur-[6px] border border-[#c9b496] shadow-[0_12px_32px_-18px_rgba(75,46,82,0.24)]">
         <div className="rounded-[18px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
@@ -377,46 +405,48 @@ export function DashboardClient({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div className="p-[3px] rounded-2xl border border-[#cfc0a8] bg-[#fffdfb]">
-              <div className="relative overflow-hidden rounded-[13px] border border-[#e4dac8] bg-[#fdfbf9] p-3.5 space-y-1.5 min-h-[86px]">
+            {/* Efectivo en Caja — Verde billete */}
+            <div className="p-[3px] rounded-2xl border border-[#a9d7ba] bg-[#f4fcf6]">
+              <div className="relative overflow-hidden rounded-[13px] border border-[#c6e8d2] bg-gradient-to-br from-[#f4fcf6] via-[#ecf9f0] to-[#e1f5e8] p-3.5 space-y-1.5 min-h-[86px]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src="/images/dash-card-sprig.png"
                   alt=""
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-0 right-0 w-16 h-auto mix-blend-multiply opacity-90"
+                  className="pointer-events-none absolute top-0 right-0 w-16 h-auto mix-blend-multiply opacity-75"
                 />
-                <div className="relative z-10 flex items-center gap-2 text-xs text-[#5c4855]">
-                  <Banknote className="w-4 h-4 text-emerald-600" />
+                <div className="relative z-10 flex items-center gap-2 text-xs font-semibold text-[#15803d]">
+                  <Banknote className="w-4 h-4 text-[#15803d]" />
                   <span>Efectivo en Caja</span>
                 </div>
-                <div className="relative z-10 text-xl font-medium text-ink tabular-nums">
+                <div className="relative z-10 text-2xl font-semibold text-[#14532d] tabular-nums">
                   {formatSoles(summary.paymentBreakdown.efectivoCents)}
                 </div>
               </div>
             </div>
 
-            <div className="p-[3px] rounded-2xl border border-[#cfc0a8] bg-[#fffdfb]">
-              <div className="relative overflow-hidden rounded-[13px] border border-[#e4dac8] bg-[#fdfbf9] p-3.5 space-y-1.5 min-h-[86px]">
+            {/* Yape — Morado Yape */}
+            <div className="p-[3px] rounded-2xl border border-[#cfaee6] bg-[#faf5fd]">
+              <div className="relative overflow-hidden rounded-[13px] border border-[#dfc5f0] bg-gradient-to-br from-[#faf5fd] via-[#f4e9fb] to-[#ecddf7] p-3.5 space-y-1.5 min-h-[86px]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src="/images/dash-card-sprig.png"
                   alt=""
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-0 right-0 w-16 h-auto mix-blend-multiply opacity-90"
+                  className="pointer-events-none absolute top-0 right-0 w-16 h-auto mix-blend-multiply opacity-75"
                 />
-                <div className="relative z-10 flex items-center gap-2 text-xs text-[#5c4855]">
-                  <Smartphone className="w-4 h-4 text-purple-600" />
+                <div className="relative z-10 flex items-center gap-2 text-xs font-semibold text-[#742284]">
+                  <Smartphone className="w-4 h-4 text-[#742284]" />
                   <span>Yape</span>
                 </div>
-                <div className="relative z-10 text-xl font-medium text-ink tabular-nums">
+                <div className="relative z-10 text-2xl font-semibold text-[#5b1a68] tabular-nums">
                   {formatSoles(summary.paymentBreakdown.yapeCents)}
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Barra proporcional de mezcla de pagos (Efectivo vs Yape) */}
+          {/* Barra proporcional de mezcla de pagos (Efectivo Verde vs Yape Morado) */}
           {(() => {
             const payTotal =
               summary.paymentBreakdown.efectivoCents +
@@ -425,16 +455,16 @@ export function DashboardClient({
             const pctYape = payTotal > 0 ? Math.max(0, 100 - pctCash) : 0;
             return (
               <div className="space-y-1.5 pt-1">
-                <div className="h-2 w-full rounded-full bg-[#efe8e3] overflow-hidden flex border border-[#e2d7cd]">
+                <div className="h-2.5 w-full rounded-full bg-[#efe8e3] overflow-hidden flex border border-[#e2d7cd]">
                   {payTotal > 0 ? (
                     <>
                       <div
-                        className="h-full bg-emerald-500 transition-all duration-500"
+                        className="h-full bg-[#16a34a] transition-all duration-500"
                         style={{ width: `${pctCash}%` }}
                         title={`Efectivo ${pctCash}%`}
                       />
                       <div
-                        className="h-full bg-purple-600 transition-all duration-500"
+                        className="h-full bg-[#742284] transition-all duration-500"
                         style={{ width: `${pctYape}%` }}
                         title={`Yape ${pctYape}%`}
                       />
@@ -443,12 +473,12 @@ export function DashboardClient({
                     <div className="h-full w-full bg-[#e4d9d5]/70" />
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-4 text-[11px] text-[#5c4855] tabular-nums">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-emerald-600" /> Efectivo {pctCash}%
+                <div className="flex flex-wrap items-center gap-4 text-[11px] font-medium tabular-nums">
+                  <span className="inline-flex items-center gap-1.5 text-[#15803d]">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#16a34a]" /> Efectivo {pctCash}%
                   </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-plum" /> Yape {pctYape}%
+                  <span className="inline-flex items-center gap-1.5 text-[#742284]">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#742284]" /> Yape {pctYape}%
                   </span>
                 </div>
               </div>
