@@ -155,15 +155,7 @@ export default function AgendaPage() {
     [selectedServiceObjects]
   );
 
-  const surchargePct = salonConfig?.card_surcharge_pct ?? 3.0;
   const initPayCents = solesToCents(initialPaySoles);
-  const initCardBase =
-    initialMethod === "tarjeta"
-      ? initPayCents
-      : initialMethod === "mixto"
-        ? solesToCents(mixCard)
-        : 0;
-  const initSurchargeCents = calculateCardSurchargeCents(initCardBase, surchargePct);
 
   const handleAddDraftService = (serviceId: string) => {
     const srv = services.find((s) => s.id === serviceId);
@@ -337,17 +329,8 @@ export default function AgendaPage() {
       subtotalCents: appt.total_price_cents,
       paidCents: appt.advance_amount_cents,
       balanceCents: appt.balance_cents,
-      cardSurchargeCents: appt.card_surcharge_cents,
     });
   };
-
-  const payCardBase =
-    payMethod === "tarjeta"
-      ? solesToCents(payAmountSoles)
-      : payMethod === "mixto"
-        ? solesToCents(payMixCard)
-        : 0;
-  const paySurchargePreview = calculateCardSurchargeCents(payCardBase, surchargePct);
 
   return (
     <div className="space-y-6">

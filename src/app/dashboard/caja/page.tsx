@@ -10,8 +10,7 @@ import type { ExpensePaymentMethod, PeriodType, UserRole } from "@/lib/types";
 const PAYMENT_METHOD_LABELS: Record<string, string> = {
   efectivo: "Efectivo",
   yape: "Yape",
-  tarjeta: "Tarjeta",
-  transferencia: "Transferencia",
+  mixto: "Mixto",
 };
 
 export default function CajaPage() {

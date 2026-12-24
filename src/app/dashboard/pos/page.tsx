@@ -181,14 +181,6 @@ export default function PosPage() {
   );
   const discountCents = Math.min(subtotalCents, solesToCents(discountSoles));
   const netTotalCents = Math.max(0, subtotalCents - discountCents);
-  const surchargePct = salonConfig?.card_surcharge_pct ?? 3.0;
-  const cardBaseCents =
-    paymentMethod === "tarjeta"
-      ? netTotalCents
-      : paymentMethod === "mixto"
-        ? solesToCents(mixCard)
-        : 0;
-  const cardSurchargeCents = calculateCardSurchargeCents(cardBaseCents, surchargePct);
 
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();

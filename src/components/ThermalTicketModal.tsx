@@ -133,16 +133,6 @@ export function ThermalTicketModal({
               <span>Pagado (neto):</span>
               <span>{formatSoles(ticket.paidCents)}</span>
             </div>
-            {Boolean(ticket.cardSurchargeCents && ticket.cardSurchargeCents > 0) && (
-              <div className="flex justify-between">
-                <span>
-                  {ticket.cardSurchargePct
-                    ? `Recargo Tarjeta (+${ticket.cardSurchargePct}%):`
-                    : "Recargo Tarjeta:"}
-                </span>
-                <span>{formatSoles(ticket.cardSurchargeCents!)}</span>
-              </div>
-            )}
             {typeof ticket.balanceCents === "number" && (
               <div className="flex justify-between font-medium border-t border-dashed border-sub pt-1">
                 <span>Saldo pendiente:</span>
