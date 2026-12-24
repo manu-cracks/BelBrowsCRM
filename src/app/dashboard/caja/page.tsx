@@ -200,8 +200,9 @@ export default function CajaPage() {
               <label className="text-[11px] text-sub block mb-1">Monto (S/)</label>
               <input
                 type="number"
-                min="0.5"
-                step="0.1"
+                min="1"
+                step="1"
+                inputMode="numeric"
                 required
                 value={amountSoles}
                 onChange={(e) => setAmountSoles(e.target.value)}

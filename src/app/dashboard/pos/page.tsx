@@ -656,7 +656,7 @@ export default function PosPage() {
                 <input
                   type="number"
                   min="0"
-                  step="0.5"
+                  step="1" inputMode="numeric"
                   value={discountSoles}
                   onChange={(e) => setDiscountSoles(e.target.value)}
                   className="w-24 px-2.5 py-1 rounded-lg bg-paper border border-line text-right text-ink"
@@ -678,7 +678,7 @@ export default function PosPage() {
                   <input
                     type="number"
                     min="0"
-                    step="0.5"
+                    step="1" inputMode="numeric"
                     value={mixCash}
                     onChange={(e) => setMixCash(e.target.value)}
                     placeholder="Efectivo S/"
@@ -687,7 +687,7 @@ export default function PosPage() {
                   <input
                     type="number"
                     min="0"
-                    step="0.5"
+                    step="1" inputMode="numeric"
                     value={mixYape}
                     onChange={(e) => setMixYape(e.target.value)}
                     placeholder="Yape S/"
@@ -1014,7 +1014,7 @@ export default function PosPage() {
               <input
                 type="number"
                 min="0"
-                step="0.5"
+                step="1" inputMode="numeric"
                 value={newProdPrice}
                 onChange={(e) => setNewProdPrice(e.target.value)}
                 placeholder="Precio S/"
@@ -1023,7 +1023,7 @@ export default function PosPage() {
               <input
                 type="number"
                 min="0"
-                step="0.5"
+                step="1" inputMode="numeric"
                 value={newProdComm}
                 onChange={(e) => setNewProdComm(e.target.value)}
                 placeholder="Comisión S/"

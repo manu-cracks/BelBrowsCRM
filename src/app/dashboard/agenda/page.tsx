@@ -543,7 +543,7 @@ export default function AgendaPage() {
                       type="button"
                       onClick={() => {
                         setPayingAppt(appt);
-                        setPayAmountSoles((appt.balance_cents / 100).toFixed(2));
+                        setPayAmountSoles(String(Math.round(appt.balance_cents / 100)));
                       }}
                       className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-paper font-medium text-xs flex items-center gap-1 cursor-pointer"
                     >
@@ -856,7 +856,7 @@ export default function AgendaPage() {
                 <input
                   type="number"
                   min="0"
-                  step="0.5"
+                  step="1" inputMode="numeric"
                   value={initialPaySoles}
                   onChange={(e) => setInitialPaySoles(e.target.value)}
                   placeholder="Adelanto (ej. 10)"
@@ -888,7 +888,7 @@ export default function AgendaPage() {
                   <input
                     type="number"
                     min="0"
-                    step="0.5"
+                    step="1" inputMode="numeric"
                     value={mixCash}
                     onChange={(e) => setMixCash(e.target.value)}
                     placeholder="Efectivo S/"
@@ -897,7 +897,7 @@ export default function AgendaPage() {
                   <input
                     type="number"
                     min="0"
-                    step="0.5"
+                    step="1" inputMode="numeric"
                     value={mixYape}
                     onChange={(e) => setMixYape(e.target.value)}
                     placeholder="Yape S/"
@@ -951,8 +951,8 @@ export default function AgendaPage() {
                 <label className="text-xs text-sub block mb-1">Monto neto a abonar (S/)</label>
                 <input
                   type="number"
-                  min="0.5"
-                  step="0.1"
+                  min="1"
+                  step="1" inputMode="numeric"
                   required
                   value={payAmountSoles}
                   onChange={(e) => setPayAmountSoles(e.target.value)}
@@ -978,7 +978,7 @@ export default function AgendaPage() {
                   <input
                     type="number"
                     min="0"
-                    step="0.1"
+                    step="1" inputMode="numeric"
                     value={payMixCash}
                     onChange={(e) => setPayMixCash(e.target.value)}
                     placeholder="Efectivo S/"
@@ -987,7 +987,7 @@ export default function AgendaPage() {
                   <input
                     type="number"
                     min="0"
-                    step="0.1"
+                    step="1" inputMode="numeric"
                     value={payMixYape}
                     onChange={(e) => setPayMixYape(e.target.value)}
                     placeholder="Yape S/"

@@ -369,7 +369,8 @@ export default function CatalogosPage() {
                   <input
                     type="number"
                     min="0"
-                    step="0.5"
+                    step="1"
+                    inputMode="numeric"
                     required
                     value={srvPrice}
                     onChange={(e) => setSrvPrice(e.target.value)}

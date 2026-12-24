@@ -3,6 +3,7 @@ import { AppError } from "../http-error";
 import {
   calculateServiceCommissionCents,
   distributeAdvanceStrictInteger,
+  isWholeSolesCents,
 } from "../finance-math";
 import {
   getCachedAttendanceSettings,
@@ -73,6 +74,13 @@ function buildPaymentSplit(params: {
     );
   }
 
+  if (!isWholeSolesCents(baseAmountCents)) {
+    throw new AppError(
+      "Los montos deben ingresarse en Soles enteros exactos, sin decimales.",
+      400
+    );
+  }
+
   let cash = 0;
   let yape = 0;
 
@@ -83,6 +91,12 @@ function buildPaymentSplit(params: {
   } else {
     cash = Math.max(0, Math.round(params.cashCents ?? 0));
     yape = Math.max(0, Math.round(params.yapeCents ?? 0));
+    if (!isWholeSolesCents(cash) || !isWholeSolesCents(yape)) {
+      throw new AppError(
+        "En pago mixto, Efectivo y Yape deben ser números enteros en Soles, sin decimales.",
+        400
+      );
+    }
     if (cash + yape !== baseAmountCents) {
       throw new AppError(
         "En pago mixto, la suma de Efectivo + Yape debe igualar exactamente el monto a cobrar.",
@@ -877,6 +891,9 @@ export async function op_procesar_venta_pos(
   });
 
   const rawDiscount = Math.max(0, Math.round(Number(input.discountCents ?? 0)));
+  if (!isWholeSolesCents(rawDiscount)) {
+    throw new AppError("El descuento debe ser un número entero en Soles, sin decimales.", 400);
+  }
   if (user.role !== "admin" && rawDiscount > Math.round(subtotalCents * 0.2)) {
     throw new AppError(
       "Descuentos mayores al 20% requieren autorización de la Administradora.",
@@ -1372,7 +1389,7 @@ export async function op_dashboard_consolidado(
          COALESCE(SUM(
            CASE
              WHEN ps.subtotal_cents > 0
-               THEN CAST(ROUND(psi.subtotal_cents * 1.0 * ps.net_total_cents / ps.subtotal_cents) AS INTEGER)
+               THEN CAST(ROUND(psi.subtotal_cents * 1.0 * ps.net_total_cents / ps.subtotal_cents / 100.0) AS INTEGER) * 100
              ELSE psi.subtotal_cents
            END
          ), 0) AS revenue_cents,

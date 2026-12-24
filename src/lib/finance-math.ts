@@ -2,17 +2,21 @@ import type { BusinessUnit } from "./types";
 
 export function formatSoles(cents: number): string {
   const safe = Number.isFinite(cents) ? cents : 0;
-  const soles = safe / 100;
-  return `S/ ${soles.toLocaleString("es-PE", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+  const soles = Math.round(safe / 100);
+  return `S/\u00A0${soles.toLocaleString("es-PE", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
   })}`;
 }
 
 export function solesToCents(soles: number | string): number {
   const num = typeof soles === "string" ? parseFloat(soles) : soles;
   if (!Number.isFinite(num) || num < 0) return 0;
-  return Math.round(num * 100);
+  return Math.round(num) * 100;
+}
+
+export function isWholeSolesCents(cents: number): boolean {
+  return Number.isInteger(cents) && cents >= 0 && cents % 100 === 0;
 }
 
 /**
@@ -44,9 +48,10 @@ export function calculateServiceCommissionCents(params: {
     return 0;
   }
   if (params.commissionType === "fixed") {
-    return Math.min(params.priceCents, Math.round(params.commissionValue));
+    const wholeFixed = Math.round(params.commissionValue / 100) * 100;
+    return Math.min(params.priceCents, wholeFixed);
   }
-  return Math.round((params.priceCents * params.commissionValue) / 100);
+  return Math.round((params.priceCents * params.commissionValue) / 10000) * 100;
 }
 
 /**

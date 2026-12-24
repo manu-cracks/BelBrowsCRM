@@ -114,10 +114,19 @@ describe("QA Opción A — Batería Integral de 8 Módulos (SQLite D1 Real + 10 
     const microItem = items.find((i) => i.business_unit === "micropigmentacion");
     expect(microItem?.commission_cents).toBe(0);
 
-    // Cobrar saldo restante con PAGO MIXTO (Efectivo + Yape, sin tarjeta ni recargo 3%)
+    // Cobrar saldo restante con PAGO MIXTO (Efectivo + Yape, en soles enteros exactos sin decimales)
     const remaining = totalExpected - advance;
-    const cashPart = Math.floor(remaining / 2);
+    const cashPart = Math.floor(remaining / 200) * 100;
     const yapePart = remaining - cashPart;
+
+    // Verificar que decimales (céntimos) son rechazados con HTTP 400
+    await expect(
+      op_registrar_pago_cita(env, RECEPTION_USER, {
+        appointmentId: appt.id,
+        amountCents: 1050, // S/ 10.50 -> debe rechazarse
+        method: "efectivo",
+      })
+    ).rejects.toMatchObject({ status: 400 });
 
     // Verificar que Tarjeta está deshabilitada (400)
     await expect(
@@ -275,11 +284,12 @@ describe("QA Opción A — Batería Integral de 8 Módulos (SQLite D1 Real + 10 
 
     expect(prod).toBeTruthy();
 
-    // Recepción intenta 25% descuento -> debe dar 403
+    // Recepción intenta 25% descuento (en soles enteros) -> debe dar 403
+    const over20WholeDiscount = Math.ceil((prod!.price_cents * 0.25) / 100) * 100;
     await expect(
       op_procesar_venta_pos(env, RECEPTION_USER, {
         paymentMethod: "efectivo",
-        discountCents: Math.round(prod!.price_cents * 0.25),
+        discountCents: over20WholeDiscount,
         items: [{ productId: prod!.id, quantity: 1, specialistId: spec!.id }],
       })
     ).rejects.toMatchObject({ status: 403 });

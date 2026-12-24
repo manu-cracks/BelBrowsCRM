@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { getAppEnv } from "@/lib/cloudflare";
 import { recordAuditLog } from "@/lib/audit";
+import { isWholeSolesCents } from "@/lib/finance-math";
 import { AppError, handleApiError } from "@/lib/http-error";
 import { invalidateDashboardCache } from "@/lib/kv-cache";
 import { getLimaNow, isValidIsoDate, resolvePeriodRange } from "@/lib/lima-time";
@@ -67,6 +68,9 @@ export async function POST(request: Request) {
 
       if (!description || !Number.isFinite(amountCents) || amountCents <= 0) {
         throw new AppError("Descripción y monto mayor a cero son obligatorios.", 400);
+      }
+      if (!isWholeSolesCents(amountCents)) {
+        throw new AppError("El monto del egreso debe ser un número entero en Soles, sin decimales.", 400);
       }
 
       const id = `exp-${crypto.randomUUID()}`;
