@@ -106,12 +106,12 @@ export default function LoginPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, password }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as { error?: string; user?: { role?: string } };
       if (!res.ok) {
         setError(data.error || "No se pudo iniciar sesión.");
         return;
       }
-      router.push("/dashboard");
+      router.push(data.user?.role === "recepcionista" ? "/dashboard/agenda" : "/dashboard");
       router.refresh();
     } catch {
       setError("Error de conexión con el servidor.");

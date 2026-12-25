@@ -47,6 +47,7 @@ export default function PosPage() {
 
   // Escáner continuo + Carrito POS
   const [barcodeInput, setBarcodeInput] = useState("");
+  const [userRole, setUserRole] = useState<"admin" | "recepcionista">("recepcionista");
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("todos");
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -84,10 +85,15 @@ export default function PosPage() {
 
   const loadPos = useCallback(async () => {
     const today = getLimaNow().dateStr;
-    const [posRes, catRes] = await Promise.all([
+    const [meRes, posRes, catRes] = await Promise.all([
+      fetch("/api/auth/me", { cache: "no-store" }),
       fetch(`/api/pos?date=${today}`, { cache: "no-store" }),
       fetch("/api/catalogs", { cache: "no-store" }),
     ]);
+    if (meRes.ok) {
+      const me = (await meRes.json()) as { user?: { role?: "admin" | "recepcionista" } };
+      if (me.user?.role) setUserRole(me.user.role);
+    }
     if (posRes.ok) {
       const d = (await posRes.json()) as any;
       setProducts(d.products || []);
@@ -548,14 +554,16 @@ export default function PosPage() {
                 placeholder="Filtrar producto por nombre o categoría..."
                 className="flex-1 px-3.5 py-2 rounded-xl bg-paper border border-line text-xs text-ink outline-none focus:border-plum"
               />
-              <button
-                type="button"
-                onClick={() => setShowNewProd(true)}
-                className="px-3.5 py-2 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs flex items-center gap-1 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Producto</span>
-              </button>
+              {userRole === "admin" && (
+                <button
+                  type="button"
+                  onClick={() => setShowNewProd(true)}
+                  className="px-3.5 py-2 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Producto</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -1021,13 +1029,15 @@ export default function PosPage() {
                       )}
                     </td>
                     <td className="py-2.5 pl-3 text-right space-x-2 whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => setStockProd(p)}
-                        className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 font-medium cursor-pointer"
-                      >
-                        + Ingresar Stock
-                      </button>
+                      {userRole === "admin" && (
+                        <button
+                          type="button"
+                          onClick={() => setStockProd(p)}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 font-medium cursor-pointer"
+                        >
+                          + Ingresar Stock
+                        </button>
+                      )}
                       {p.use_type !== "venta" && (
                         <button
                           type="button"

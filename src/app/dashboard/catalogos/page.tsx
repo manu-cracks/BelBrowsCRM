@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarOff, Copy, FolderTree, Pencil, Plus, Search, Settings, ShieldCheck, Users } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CalendarOff, Copy, FolderTree, KeyRound, Pencil, Plus, Search, Settings, ShieldCheck, Users } from "lucide-react";
 import { formatSoles, solesToCents } from "@/lib/finance-math";
 import { getCategoryVisual } from "@/lib/category-theme";
 import { ToastBanner } from "@/components/ToastBanner";
@@ -19,8 +20,13 @@ import type {
 } from "@/lib/types";
 
 export default function CatalogosPage() {
+  const router = useRouter();
   const [tab, setTab] = useState<"servicios" | "especialistas" | "config">("servicios");
   const [userRole, setUserRole] = useState<UserRole>("recepcionista");
+  const [staffAccounts, setStaffAccounts] = useState<Array<{ id: string; username: string; full_name: string; role: string }>>([]);
+  const [resetUserId, setResetUserId] = useState("");
+  const [resetPassword, setResetPassword] = useState("");
+  const [resetSaving, setResetSaving] = useState(false);
   const [categories, setCategories] = useState<ServiceCategory[]>([]);
   const [subcategories, setSubcategories] = useState<ServiceSubcategory[]>([]);
   const [services, setServices] = useState<ServiceRecord[]>([]);
@@ -72,6 +78,17 @@ export default function CatalogosPage() {
     if (meRes.ok) {
       const me = (await meRes.json()) as { user: { role: UserRole } };
       setUserRole(me.user.role);
+      if (me.user.role !== "admin") {
+        router.replace("/dashboard/agenda");
+        return;
+      }
+      const staffRes = await fetch("/api/auth/admin-reset-password", { cache: "no-store" });
+      if (staffRes.ok) {
+        const s = (await staffRes.json()) as { users?: Array<{ id: string; username: string; full_name: string; role: string }> };
+        const list = s.users || [];
+        setStaffAccounts(list);
+        if (list.length > 0) setResetUserId((prev) => prev || list[0].id);
+      }
     }
     if (catRes.ok) {
       const d = (await catRes.json()) as any;
@@ -1099,6 +1116,93 @@ export default function CatalogosPage() {
             </button>
           )}
         </form>
+        </div>
+      )}
+
+      {tab === "config" && userRole === "admin" && (
+        <div className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!resetUserId || resetPassword.length < 8) {
+                setFeedback({
+                  type: "err",
+                  text: "Selecciona la cuenta e ingresa una contraseña de al menos 8 caracteres.",
+                });
+                return;
+              }
+              setResetSaving(true);
+              setFeedback(null);
+              try {
+                const res = await fetch("/api/auth/admin-reset-password", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ targetUserId: resetUserId, newPassword: resetPassword }),
+                });
+                const data = (await res.json()) as { error?: string; targetUsername?: string };
+                if (!res.ok) {
+                  setFeedback({ type: "err", text: data.error || "No se pudo restablecer la clave." });
+                  return;
+                }
+                setResetPassword("");
+                setFeedback({
+                  type: "ok",
+                  text: `Contraseña restablecida para la cuenta "${data.targetUsername}".`,
+                });
+              } finally {
+                setResetSaving(false);
+              }
+            }}
+            className="rounded-[18px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-[#e5dac9] pb-3">
+              <h2 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-ink flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-plum" />
+                Acceso de Recepción — Restablecer Contraseña (Solo Admin)
+              </h2>
+            </div>
+            <p className="text-xs text-sub">
+              Si cambia el personal de recepción, actualiza aquí su clave de ingreso en 1 clic sin depender de soporte técnico.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs items-end">
+              <div>
+                <label className="text-sub block mb-1">Cuenta de personal</label>
+                <select
+                  value={resetUserId}
+                  onChange={(e) => setResetUserId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-ink"
+                >
+                  {staffAccounts.length === 0 ? (
+                    <option value="">Sin cuentas de recepción</option>
+                  ) : (
+                    staffAccounts.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.full_name} ({u.username})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+              <div>
+                <label className="text-sub block mb-1">Nueva contraseña (mín. 8 caracteres)</label>
+                <input
+                  type="password"
+                  minLength={8}
+                  value={resetPassword}
+                  onChange={(e) => setResetPassword(e.target.value)}
+                  placeholder="Ej. Recepcion2026!"
+                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-ink"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={resetSaving || staffAccounts.length === 0}
+                className="px-4 py-2.5 rounded-xl bg-plum hover:bg-plum-soft disabled:opacity-60 text-paper font-medium text-xs cursor-pointer"
+              >
+                {resetSaving ? "Actualizando..." : "Restablecer Contraseña"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

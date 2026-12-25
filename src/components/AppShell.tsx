@@ -22,20 +22,33 @@ import type { SessionUser } from "@/lib/types";
 import { PwaInstallButton, PwaNotificationToggle } from "@/components/PwaManager";
 import { ChangePasswordModal } from "@/components/ChangePasswordModal";
 
-const NAV_ITEMS = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+const NAV_ITEMS: Array<{
+  href: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  adminOnly?: boolean;
+}> = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, adminOnly: true },
   { href: "/dashboard/agenda", label: "Agenda Citas", icon: CalendarClock },
   { href: "/dashboard/crm", label: "CRM WhatsApp", icon: MessageCircle },
   { href: "/dashboard/pos", label: "POS e Inventario", icon: ShoppingBag },
   { href: "/dashboard/caja", label: "Caja y Egresos", icon: Wallet },
-  { href: "/dashboard/catalogos", label: "Catálogos y Config", icon: FolderCog },
+  { href: "/dashboard/catalogos", label: "Catálogos y Config", icon: FolderCog, adminOnly: true },
   { href: "/dashboard/asistencia", label: "Asistencia QR", icon: QrCode },
 ];
 
-function Wordmark({ size = "md", centered = false }: { size?: "sm" | "md"; centered?: boolean }) {
+function Wordmark({
+  size = "md",
+  centered = false,
+  href = "/dashboard",
+}: {
+  size?: "sm" | "md";
+  centered?: boolean;
+  href?: string;
+}) {
   return (
     <Link
-      href="/dashboard"
+      href={href}
       className={`select-none focus-visible:outline-none ${
         centered ? "flex justify-center w-full" : "block"
       }`}
@@ -166,9 +179,12 @@ export function AppShell({
     </div>
   );
 
+  const visibleNavItems = NAV_ITEMS.filter((item) => !item.adminOnly || user.role === "admin");
+  const homeHref = user.role === "admin" ? "/dashboard" : "/dashboard/agenda";
+
   const renderNav = (onNavigate?: () => void) => (
     <nav className="space-y-1">
-      {NAV_ITEMS.map((item) => {
+      {visibleNavItems.map((item) => {
         const Icon = item.icon;
         const active =
           pathname === item.href ||
@@ -264,7 +280,7 @@ export function AppShell({
 
         <div className="relative z-10 space-y-5">
           <div className="relative pt-1">
-            <Wordmark centered />
+            <Wordmark centered href={homeHref} />
             {showClose && (
               <button
                 type="button"
@@ -331,7 +347,7 @@ export function AppShell({
           >
             <Menu strokeWidth={1.5} className="w-5 h-5" />
           </button>
-          <Wordmark size="sm" />
+          <Wordmark size="sm" href={homeHref} />
         </div>
         <div className="text-[11px] tabular-nums text-plum bg-paper px-2.5 py-1 rounded-full border border-line">
           {limaClock}

@@ -13,9 +13,11 @@ export async function GET(request: Request) {
     const user = await requireSession(["admin", "recepcionista"], env.SESSION_SECRET, env.DB);
 
     const url = new URL(request.url);
-    const period = (url.searchParams.get("period") as PeriodType) || "diario";
+    const requestedPeriod = (url.searchParams.get("period") as PeriodType) || "diario";
+    // Recepcionista solo consulta el día operativo (nómina quincenal/mensual/anual es solo Admin)
+    const period: PeriodType = user.role === "admin" ? requestedPeriod : "diario";
     const date = url.searchParams.get("date") || undefined;
-    const endDate = url.searchParams.get("endDate") || undefined;
+    const endDate = user.role === "admin" ? url.searchParams.get("endDate") || undefined : undefined;
     const range = resolvePeriodRange(period, date, endDate);
 
     const batchQueries: D1PreparedStatement[] = [
@@ -96,12 +98,14 @@ export async function GET(request: Request) {
       string,
       { servicesCount: number; commissionCents: number; revenueCents: number }
     > = {};
-    for (const row of (commRes.results ?? []) as Record<string, unknown>[]) {
-      commissionsBySpecialist[String(row.specialist_id)] = {
-        servicesCount: Number(row.services_count || 0),
-        commissionCents: Number(row.total_commission_cents || 0),
-        revenueCents: Number(row.total_revenue_cents || 0),
-      };
+    if (user.role === "admin") {
+      for (const row of (commRes.results ?? []) as Record<string, unknown>[]) {
+        commissionsBySpecialist[String(row.specialist_id)] = {
+          servicesCount: Number(row.services_count || 0),
+          commissionCents: Number(row.total_commission_cents || 0),
+          revenueCents: Number(row.total_revenue_cents || 0),
+        };
+      }
     }
 
     const adjustments = adjRows.map((r) => {

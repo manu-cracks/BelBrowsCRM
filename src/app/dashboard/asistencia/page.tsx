@@ -752,22 +752,28 @@ export default function AsistenciaPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-full p-1 bg-[#fffdfb]/90 border border-[#c9b496] shadow-soft">
-            {(["diario", "quincenal", "mensual", "anual"] as PeriodType[]).map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setPeriod(p)}
-                className={`px-3 py-1 rounded-full text-xs font-medium capitalize transition cursor-pointer ${
-                  period === p
-                    ? "bg-plum text-paper shadow-xs"
-                    : "text-body hover:text-plum"
-                }`}
-              >
-                {p}
-              </button>
-            ))}
-          </div>
+          {userRole === "admin" ? (
+            <div className="inline-flex rounded-full p-1 bg-[#fffdfb]/90 border border-[#c9b496] shadow-soft">
+              {(["diario", "quincenal", "mensual", "anual"] as PeriodType[]).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPeriod(p)}
+                  className={`px-3 py-1 rounded-full text-xs font-medium capitalize transition cursor-pointer ${
+                    period === p
+                      ? "bg-plum text-paper shadow-xs"
+                      : "text-body hover:text-plum"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span className="px-3 py-1.5 rounded-full bg-plum/10 border border-plum/25 text-xs font-medium text-plum">
+              Turno Diario
+            </span>
+          )}
           <input
             type="date"
             value={date}
@@ -800,18 +806,20 @@ export default function AsistenciaPage() {
             <QrCode className="w-3.5 h-3.5" />
             Marcación e Historial
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("nomina")}
-            className={`px-3.5 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 transition cursor-pointer ${
-              activeTab === "nomina"
-                ? "bg-plum text-paper"
-                : "text-body hover:bg-paper"
-            }`}
-          >
-            <FileText className="w-3.5 h-3.5" />
-            Nómina Individual y PDF
-          </button>
+          {userRole === "admin" && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("nomina")}
+              className={`px-3.5 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 transition cursor-pointer ${
+                activeTab === "nomina"
+                  ? "bg-plum text-paper"
+                  : "text-body hover:bg-paper"
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              Nómina Individual y PDF
+            </button>
+          )}
           {userRole === "admin" && (
             <button
               type="button"
@@ -1511,8 +1519,8 @@ export default function AsistenciaPage() {
                         </div>
                       </div>
 
-                      {/* Pie: 2 acciones limpias */}
-                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#ece0d1]">
+                      {/* Pie: acciones limpias por rol */}
+                      <div className={`grid ${userRole === "admin" ? "grid-cols-2" : "grid-cols-1"} gap-2 pt-2 border-t border-[#ece0d1]`}>
                         <button
                           type="button"
                           onClick={() => setBadgeSpec(sp)}
@@ -1521,17 +1529,19 @@ export default function AsistenciaPage() {
                           <QrCode className="w-3.5 h-3.5" />
                           Fotocheck QR
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedSpecId(sp.id);
-                            setActiveTab("nomina");
-                          }}
-                          className="py-1.5 px-2.5 rounded-xl bg-[#fffdfb] border border-[#d8c7b0] text-ink hover:border-plum hover:text-plum text-[11px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                          <FileText className="w-3.5 h-3.5" />
-                          Nómina
-                        </button>
+                        {userRole === "admin" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedSpecId(sp.id);
+                              setActiveTab("nomina");
+                            }}
+                            className="py-1.5 px-2.5 rounded-xl bg-[#fffdfb] border border-[#d8c7b0] text-ink hover:border-plum hover:text-plum text-[11px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            Nómina
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -1570,7 +1580,7 @@ export default function AsistenciaPage() {
       {/* ==================================================================== */}
       {/* TAB 2: NÓMINA INDIVIDUAL Y PLANILLA PDF                              */}
       {/* ==================================================================== */}
-      {activeTab === "nomina" && (
+      {activeTab === "nomina" && userRole === "admin" && (
         <div className="space-y-4">
           {/* Selector de colaboradora y acciones */}
           <div className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">

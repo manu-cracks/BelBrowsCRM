@@ -10,7 +10,7 @@ import type { PeriodType } from "@/lib/types";
 export async function GET(request: Request) {
   try {
     const env = await getAppEnv();
-    await requireSession(["admin", "recepcionista"], env.SESSION_SECRET, env.DB);
+    await requireSession(["admin"], env.SESSION_SECRET, env.DB);
 
     const url = new URL(request.url);
     const period = (url.searchParams.get("period") as PeriodType) || "diario";
