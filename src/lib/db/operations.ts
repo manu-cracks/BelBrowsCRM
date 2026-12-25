@@ -1457,7 +1457,7 @@ export async function op_ajustar_asistencia_manual(
         absenceMinutes,
         metrics.owedMinutes,
         metrics.overtimeMinutes,
-        checkOut ? "ajuste_manual" : null,
+        checkOut ? (finalStatus === "salida_emergencia" ? "emergencia" : "definitiva") : null,
         notes,
         lima.isoLima,
         lima.isoLima
