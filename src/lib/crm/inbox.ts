@@ -1,7 +1,13 @@
+import { recordAuditLog } from "../audit";
 import type { CrmTag } from "./contacts";
 import { CrmError, type CrmContext } from "./context";
 import { decryptSecret } from "./crypto";
-import { MAX_MEDIA_BYTES, mediaObjectKey, safeDownloadFilename } from "./media";
+import {
+  deleteUnreferencedR2Keys,
+  MAX_MEDIA_BYTES,
+  mediaObjectKey,
+  safeDownloadFilename,
+} from "./media";
 import {
   sendMediaMessage,
   sendText,
@@ -575,4 +581,144 @@ export async function notifyTypingToCustomer(
     console.warn("[crm typing]", err);
     return { sent: false };
   }
+}
+
+/**
+ * Elimina un mensaje específico del CRM (solo admin) y limpia su archivo en R2 si ya no tiene referencias.
+ * Recalcula la vista previa (last_message_text / last_message_at / last_inbound_at) de la conversación.
+ * Nota: Meta Cloud API no permite borrar mensajes del celular del cliente; solo se elimina del CRM.
+ */
+export async function deleteMessage(ctx: CrmContext, messageId: string, request?: Request) {
+  const row = await ctx.db
+    .prepare(
+      `SELECT id, conversation_id, content_type, media_key
+       FROM crm_messages
+       WHERE account_id = ? AND id = ?`
+    )
+    .bind(ctx.accountId, messageId)
+    .first<{
+      id: string;
+      conversation_id: string;
+      content_type: string;
+      media_key: string | null;
+    }>();
+
+  if (!row) throw new CrmError("Mensaje no encontrado.", 404);
+
+  await ctx.db
+    .prepare("DELETE FROM crm_messages WHERE account_id = ? AND id = ?")
+    .bind(ctx.accountId, messageId)
+    .run();
+
+  if (row.media_key) {
+    await deleteUnreferencedR2Keys(ctx.db, ctx.media, ctx.accountId, [row.media_key]);
+  }
+
+  const [latestMsg, latestInbound] = await ctx.db.batch([
+    ctx.db
+      .prepare(
+        `SELECT content_text, created_at
+         FROM crm_messages
+         WHERE account_id = ? AND conversation_id = ?
+         ORDER BY created_at DESC, id DESC
+         LIMIT 1`
+      )
+      .bind(ctx.accountId, row.conversation_id),
+    ctx.db
+      .prepare(
+        `SELECT created_at
+         FROM crm_messages
+         WHERE account_id = ? AND conversation_id = ? AND sender_type = 'customer'
+         ORDER BY created_at DESC, id DESC
+         LIMIT 1`
+      )
+      .bind(ctx.accountId, row.conversation_id),
+  ]);
+
+  const last = (latestMsg.results as unknown as { content_text: string | null; created_at: string }[])[0];
+  const lastIn = (latestInbound.results as unknown as { created_at: string }[])[0];
+
+  await ctx.db
+    .prepare(
+      `UPDATE crm_conversations
+       SET last_message_text = ?,
+           last_message_at = ?,
+           last_inbound_at = ?
+       WHERE account_id = ? AND id = ?`
+    )
+    .bind(
+      last?.content_text ? last.content_text.slice(0, 200) : null,
+      last?.created_at ?? null,
+      lastIn?.created_at ?? null,
+      ctx.accountId,
+      row.conversation_id
+    )
+    .run();
+
+  await recordAuditLog(ctx.db, {
+    userId: ctx.userId,
+    action: "crm.delete_message",
+    entityType: "crm_message",
+    entityId: messageId,
+    details: { conversationId: row.conversation_id, contentType: row.content_type },
+    request,
+  });
+
+  return {
+    success: true,
+    conversationId: row.conversation_id,
+    lastMessageText: last?.content_text ? last.content_text.slice(0, 200) : null,
+    lastMessageAt: last?.created_at ?? null,
+  };
+}
+
+/**
+ * Elimina una conversación completa y todos sus mensajes del CRM (solo admin),
+ * limpiando también los archivos multimedia en Cloudflare R2.
+ * Conserva el contacto en crm_contacts (con sus etiquetas y notas).
+ */
+export async function deleteConversation(ctx: CrmContext, conversationId: string, request?: Request) {
+  const conv = await ctx.db
+    .prepare(
+      `SELECT v.id, v.contact_id, c.phone, c.name
+       FROM crm_conversations v
+       JOIN crm_contacts c ON c.account_id = v.account_id AND c.id = v.contact_id
+       WHERE v.account_id = ? AND v.id = ?`
+    )
+    .bind(ctx.accountId, conversationId)
+    .first<{ id: string; contact_id: string; phone: string; name: string | null }>();
+
+  if (!conv) throw new CrmError("Conversación no encontrada.", 404);
+
+  const mediaRes = await ctx.db
+    .prepare(
+      `SELECT media_key
+       FROM crm_messages
+       WHERE account_id = ? AND conversation_id = ? AND media_key IS NOT NULL`
+    )
+    .bind(ctx.accountId, conversationId)
+    .all<{ media_key: string }>();
+
+  const keys = mediaRes.results.map((r) => r.media_key).filter(Boolean);
+
+  // ON DELETE CASCADE elimina los crm_messages asociados a esta conversación.
+  await ctx.db
+    .prepare("DELETE FROM crm_conversations WHERE account_id = ? AND id = ?")
+    .bind(ctx.accountId, conversationId)
+    .run();
+
+  if (keys.length > 0) {
+    await deleteUnreferencedR2Keys(ctx.db, ctx.media, ctx.accountId, keys);
+  }
+
+  await recordAuditLog(ctx.db, {
+    userId: ctx.userId,
+    action: "crm.delete_conversation",
+    entityType: "crm_conversation",
+    entityId: conversationId,
+    details: { contactId: conv.contact_id, phone: conv.phone, mediaKeysChecked: keys.length },
+    request,
+  });
+
+  return { success: true, deletedId: conversationId };
 }

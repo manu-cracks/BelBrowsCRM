@@ -876,6 +876,67 @@ function BandejaContent() {
     }
   };
 
+  const deleteSingleMessage = async (messageId: string) => {
+    if (
+      !window.confirm(
+        "¿Eliminar este mensaje específico del CRM (y su archivo adjunto si tiene)?\n\nNota: solo se borra en Bel Brows, no del WhatsApp del cliente."
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/crm/messages/${messageId}`, "DELETE");
+      if (selected) {
+        const prevEntry = threadCacheRef.current.get(selected);
+        if (prevEntry) {
+          const filtered = prevEntry.messages.filter((m) => m.id !== messageId);
+          const nextEntry = { ...prevEntry, messages: filtered };
+          threadCacheRef.current.set(selected, nextEntry);
+          setActiveThread({ id: selected, ...nextEntry });
+        }
+        await Promise.all([
+          syncThread(selected, { silent: true }),
+          fetchConversations({ silent: true }),
+        ]);
+      }
+      setNotice("Mensaje eliminado del CRM.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo eliminar el mensaje.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteChat = async (conversationId: string, label: string) => {
+    if (
+      !window.confirm(
+        `¿Eliminar todo el chat con ${label}, sus mensajes y archivos adjuntos del CRM?\n\nEl contacto (etiquetas y notas) se conservará. Solo se borra en Bel Brows, no del WhatsApp del cliente.`
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/crm/conversations/${conversationId}`, "DELETE");
+      threadCacheRef.current.delete(conversationId);
+      lastConvSignalRef.current.delete(conversationId);
+      setConversations((prev) => prev.filter((c) => c.id !== conversationId));
+      if (selected === conversationId) {
+        setSelected("");
+        setActiveThread({ id: "", messages: [], hasMore: false, mediaCount: 0 });
+      }
+      await fetchConversations({ silent: true });
+      setNotice("Chat eliminado del CRM.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo eliminar el chat.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const openContactModal = (c: CrmConversation) => {
     setContactError("");
     setNewTagName("");
@@ -1309,6 +1370,18 @@ function BandejaContent() {
                   </button>
                 )}
 
+                {canManage && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => deleteChat(current.id, current.name || `+${current.phone}`)}
+                    className="px-3 py-1.5 rounded-xl border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    title="Eliminar este chat y sus mensajes del CRM"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Eliminar chat
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => openContactModal(current)}
@@ -1385,8 +1458,22 @@ function BandejaContent() {
                     }`}
                   >
                     {renderMessageContent(m)}
-                    <div className="text-[10px] text-mute mt-1">
-                      {time(m.created_at)} {STATUS[m.status]}
+                    <div className="flex items-center justify-between gap-3 text-[10px] text-mute mt-1">
+                      <span>
+                        {time(m.created_at)} {STATUS[m.status]}
+                      </span>
+                      {canManage && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => deleteSingleMessage(m.id)}
+                          aria-label="Eliminar mensaje"
+                          title="Eliminar este mensaje del CRM"
+                          className="inline-flex items-center gap-0.5 text-mute hover:text-rose-700 cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
                     </div>
                     {m.error_text && <div className="text-[10px] text-rose-700">{m.error_text}</div>}
                   </div>

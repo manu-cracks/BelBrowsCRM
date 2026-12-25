@@ -325,7 +325,7 @@ async function deleteR2Keys(bucket: R2Bucket | undefined, keys: string[]) {
   }
 }
 
-async function deleteUnreferencedR2Keys(
+export async function deleteUnreferencedR2Keys(
   db: D1Database,
   bucket: R2Bucket | undefined,
   accountId: string,
