@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/auth";
 import { getAppEnv } from "@/lib/cloudflare";
 import { recordAuditLog } from "@/lib/audit";
 import { AppError, handleApiError } from "@/lib/http-error";
+import { isAdminRole } from "@/lib/types";
 import {
   getCachedAttendanceSettings,
   getCachedBonusSettings,
@@ -50,7 +51,7 @@ export async function POST(request: Request) {
     const action = String(body.action || "");
 
     if (action === "update_salon_config") {
-      if (user.role !== "admin") {
+      if (!isAdminRole(user.role)) {
         return NextResponse.json({ error: "Solo admin puede editar configuración." }, { status: 403 });
       }
       await env.DB.prepare(
@@ -69,7 +70,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "update_attendance_settings") {
-      if (user.role !== "admin") {
+      if (!isAdminRole(user.role)) {
         return NextResponse.json({ error: "Solo admin puede editar turnos." }, { status: 403 });
       }
       await env.DB.prepare(
@@ -97,7 +98,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "update_bonus_settings") {
-      if (user.role !== "admin") {
+      if (!isAdminRole(user.role)) {
         return NextResponse.json({ error: "Solo admin puede editar bonos." }, { status: 403 });
       }
       const stmts = (body.rules as Array<any>).map((r) =>
@@ -111,7 +112,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "upsert_subcategory") {
-      if (user.role !== "admin") {
+      if (!isAdminRole(user.role)) {
         return NextResponse.json({ error: "Solo admin gestiona categorías." }, { status: 403 });
       }
       const id = body.id || `sub-${crypto.randomUUID()}`;
@@ -131,7 +132,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "upsert_service") {
-      if (user.role !== "admin") {
+      if (!isAdminRole(user.role)) {
         return NextResponse.json({ error: "Solo admin gestiona servicios." }, { status: 403 });
       }
       const cat = await env.DB.prepare("SELECT * FROM service_categories WHERE id = ?")
@@ -200,7 +201,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "upsert_specialist") {
-      if (user.role !== "admin") {
+      if (!isAdminRole(user.role)) {
         return NextResponse.json({ error: "Solo admin gestiona especialistas." }, { status: 403 });
       }
       const id = body.id || `esp-${crypto.randomUUID()}`;
@@ -258,7 +259,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "create_block") {
-      if (user.role !== "admin") {
+      if (!isAdminRole(user.role)) {
         throw new AppError("Solo la Administradora puede registrar bloqueos de especialistas.", 403);
       }
       if (!body.specialistId || !body.startDate || !body.endDate || !body.reason) {
@@ -290,7 +291,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "deactivate_block") {
-      if (user.role !== "admin") {
+      if (!isAdminRole(user.role)) {
         throw new AppError("Solo la Administradora puede desactivar bloqueos.", 403);
       }
       await env.DB.prepare("UPDATE specialist_blocks SET is_active = 0 WHERE id = ?")
@@ -308,7 +309,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "toggle_specialist") {
-      if (user.role !== "admin") {
+      if (!isAdminRole(user.role)) {
         throw new AppError("Solo la Administradora puede archivar o reactivar especialistas.", 403);
       }
       const specialistId = String(body.specialistId || "").trim();

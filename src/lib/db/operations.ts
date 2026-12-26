@@ -20,6 +20,7 @@ import {
   resolvePeriodRange,
   timeToMinutes,
 } from "../lima-time";
+import { isAdminRole } from "../types";
 import type {
   AppointmentModality,
   BreakReason,
@@ -638,7 +639,7 @@ export async function op_aprobar_extorno_servicio(
   user: SessionUser,
   input: { serviceItemId: string; appointmentId?: string }
 ) {
-  if (user.role !== "admin") {
+  if (!isAdminRole(user.role)) {
     throw new AppError("Solo la Administradora (Dueña) puede aprobar y ejecutar extornos.", 403);
   }
 
@@ -894,7 +895,7 @@ export async function op_procesar_venta_pos(
   if (!isWholeSolesCents(rawDiscount)) {
     throw new AppError("El descuento debe ser un número entero en Soles, sin decimales.", 400);
   }
-  if (user.role !== "admin" && rawDiscount > Math.round(subtotalCents * 0.2)) {
+  if (!isAdminRole(user.role) && rawDiscount > Math.round(subtotalCents * 0.2)) {
     throw new AppError(
       "Descuentos mayores al 20% requieren autorización de la Administradora.",
       403

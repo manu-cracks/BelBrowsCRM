@@ -9,8 +9,10 @@ import { getAppEnv } from "@/lib/cloudflare";
 import { recordAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/http-error";
 
-const LOGIN_MAX_ATTEMPTS = 8;
+const LOGIN_MAX_ATTEMPTS_ACCOUNT = 5;
+const LOGIN_MAX_ATTEMPTS_IP = 25;
 const LOGIN_WINDOW_SECONDS = 15 * 60; // 15 minutos
+const USERNAME_ALLOWED_RE = /^[a-z0-9._@+-]{2,80}$/;
 // Digest sintético PBKDF2 para igualar tiempo de respuesta cuando el usuario no existe
 const SYNTHETIC_PBKDF2_RECORD = [
   "pbkdf2",
@@ -21,18 +23,29 @@ const SYNTHETIC_PBKDF2_RECORD = [
 
 export async function POST(request: Request) {
   try {
+    const contentLength = Number(request.headers.get("content-length") || "0");
+    if (contentLength > 2048) {
+      return NextResponse.json({ error: "Solicitud demasiado grande." }, { status: 413 });
+    }
+
     const body = (await request.json().catch(() => null)) as {
       username?: string;
       password?: string;
     } | null;
-    const username = String(body?.username || "").trim().toLowerCase().slice(0, 64);
-    const password = String(body?.password || "");
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ error: "Solicitud inválida." }, { status: 400 });
+    }
+    const username = String(body.username || "").trim().toLowerCase().slice(0, 80);
+    const password = String(body.password || "");
 
-    if (!username || !password) {
+    if (!username || !password || password.length > 128) {
       return NextResponse.json(
-        { error: "Ingresa usuario y contraseña." },
+        { error: "Ingresa usuario y contraseña válidos." },
         { status: 400 }
       );
+    }
+    if (!USERNAME_ALLOWED_RE.test(username)) {
+      return NextResponse.json({ error: "Credenciales inválidas." }, { status: 401 });
     }
 
     const env = await getAppEnv();
@@ -41,15 +54,20 @@ export async function POST(request: Request) {
       request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       "unknown";
     const rlKey = `rl:login:${ip}:${username}`;
+    const rlIpKey = `rl:login_ip:${ip}`;
 
     if (env.BELL_PRO_KV) {
       try {
-        const rawCount = await env.BELL_PRO_KV.get(rlKey);
+        const [rawCount, rawIpCount] = await Promise.all([
+          env.BELL_PRO_KV.get(rlKey),
+          env.BELL_PRO_KV.get(rlIpKey),
+        ]);
         const attempts = rawCount ? Number(rawCount) : 0;
-        if (attempts >= LOGIN_MAX_ATTEMPTS) {
+        const ipAttempts = rawIpCount ? Number(rawIpCount) : 0;
+        if (attempts >= LOGIN_MAX_ATTEMPTS_ACCOUNT || ipAttempts >= LOGIN_MAX_ATTEMPTS_IP) {
           await recordAuditLog(env.DB, {
             action: "auth.login_rate_limited",
-            details: { username },
+            details: { username, attempts, ipAttempts },
             request,
           });
           return NextResponse.json(
@@ -71,7 +89,7 @@ export async function POST(request: Request) {
         username: string;
         full_name: string;
         password_hash: string;
-        role: "admin" | "recepcionista";
+        role: "superadmin" | "admin" | "recepcionista";
         is_active: number;
       }>();
 
@@ -85,10 +103,18 @@ export async function POST(request: Request) {
     if (!valid || !user) {
       if (env.BELL_PRO_KV) {
         try {
-          const prev = Number((await env.BELL_PRO_KV.get(rlKey)) || "0");
-          await env.BELL_PRO_KV.put(rlKey, String(prev + 1), {
-            expirationTtl: LOGIN_WINDOW_SECONDS,
-          });
+          const [prev, prevIp] = await Promise.all([
+            env.BELL_PRO_KV.get(rlKey),
+            env.BELL_PRO_KV.get(rlIpKey),
+          ]);
+          await Promise.all([
+            env.BELL_PRO_KV.put(rlKey, String(Number(prev || "0") + 1), {
+              expirationTtl: LOGIN_WINDOW_SECONDS,
+            }),
+            env.BELL_PRO_KV.put(rlIpKey, String(Number(prevIp || "0") + 1), {
+              expirationTtl: LOGIN_WINDOW_SECONDS,
+            }),
+          ]);
         } catch {
           // Ignorar fallo de KV
         }

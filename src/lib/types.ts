@@ -1,4 +1,8 @@
-export type UserRole = "admin" | "recepcionista";
+export type UserRole = "superadmin" | "admin" | "recepcionista";
+
+export function isAdminRole(role?: string | null): boolean {
+  return role === "admin" || role === "superadmin";
+}
 export type BusinessUnit = "salon_spa" | "micropigmentacion";
 export type AppointmentModality = "cita_whatsapp" | "sin_cita";
 export type PaymentMethod = "efectivo" | "yape" | "tarjeta" | "mixto";

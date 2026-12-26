@@ -30,6 +30,7 @@ import {
 import { formatSoles, solesToCents } from "@/lib/finance-math";
 import { getLimaNow } from "@/lib/lima-time";
 import { ThermalTicketModal, type TicketPayload } from "@/components/ThermalTicketModal";
+import { isAdminRole } from "@/lib/types";
 import type {
   AppointmentModality,
   AppointmentRow,
@@ -487,7 +488,7 @@ export default function AgendaPage() {
   const handleConfirmDeletionOrExtorno = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!delTarget) return;
-    const action = userRole === "admin" ? "approve_extorno" : "request_service_deletion";
+    const action = isAdminRole(userRole) ? "approve_extorno" : "request_service_deletion";
     const res = await fetch(`/api/appointments/${delTarget.appointmentId}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -507,7 +508,7 @@ export default function AgendaPage() {
     setFeedback({
       type: "ok",
       text:
-        userRole === "admin"
+        isAdminRole(userRole)
           ? "Extorno aplicado y abono redistribuido en soles enteros."
           : "Solicitud de eliminación enviada a la Dueña (Admin).",
     });
@@ -1140,7 +1141,7 @@ export default function AgendaPage() {
                           }
                           className="p-1.5 rounded-lg bg-card hover:bg-rose-50 text-sub hover:text-rose-700 cursor-pointer"
                           title={
-                            userRole === "admin"
+                            isAdminRole(userRole)
                               ? "Eliminar servicio con extorno"
                               : "Solicitar eliminación a Dueña"
                           }
@@ -2034,7 +2035,7 @@ export default function AgendaPage() {
           >
             <div className="flex items-center justify-between">
               <h3 className="font-display text-xl font-normal text-rose-700">
-                {userRole === "admin"
+                {isAdminRole(userRole)
                   ? "Ejecutar Extorno de Servicio"
                   : "Solicitar Eliminación a Dueña"}
               </h3>
@@ -2057,7 +2058,7 @@ export default function AgendaPage() {
               type="submit"
               className="w-full py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-card font-medium text-xs cursor-pointer"
             >
-              {userRole === "admin" ? "Aprobar y Redistribuir Abono" : "Enviar Solicitud"}
+              {isAdminRole(userRole) ? "Aprobar y Redistribuir Abono" : "Enviar Solicitud"}
             </button>
           </form>
         </div>

@@ -18,7 +18,7 @@ import {
   MessageCircle,
   KeyRound,
 } from "lucide-react";
-import type { SessionUser } from "@/lib/types";
+import { isAdminRole, type SessionUser } from "@/lib/types";
 import { PwaInstallButton, PwaNotificationToggle } from "@/components/PwaManager";
 import { ChangePasswordModal } from "@/components/ChangePasswordModal";
 
@@ -162,7 +162,12 @@ export function AppShell({
     router.refresh();
   };
 
-  const roleBadge = user.role === "admin" ? "Dueña / Admin" : "Recepción";
+  const roleBadge =
+    user.role === "superadmin"
+      ? "Superadmin"
+      : user.role === "admin"
+        ? "Dueña / Admin"
+        : "Recepción";
 
   const renderClockPill = () => (
     <div className="p-[3px] rounded-full bg-[#fffdfb]/90 border border-[#e3d7d3] shadow-soft">
@@ -179,8 +184,8 @@ export function AppShell({
     </div>
   );
 
-  const visibleNavItems = NAV_ITEMS.filter((item) => !item.adminOnly || user.role === "admin");
-  const homeHref = user.role === "admin" ? "/dashboard" : "/dashboard/agenda";
+  const visibleNavItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdminRole(user.role));
+  const homeHref = isAdminRole(user.role) ? "/dashboard" : "/dashboard/agenda";
 
   const renderNav = (onNavigate?: () => void) => (
     <nav className="space-y-1">
@@ -390,7 +395,7 @@ export function AppShell({
         className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-card/95 backdrop-blur-md border-t border-line px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-float"
       >
         <div className="grid grid-cols-5 gap-1 max-w-md mx-auto">
-          {(user.role === "admin"
+          {(isAdminRole(user.role)
             ? ([
                 { href: "/dashboard", label: "Inicio", icon: LayoutDashboard },
                 { href: "/dashboard/agenda", label: "Agenda", icon: CalendarClock },

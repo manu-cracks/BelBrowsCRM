@@ -166,7 +166,13 @@ export async function verifySessionToken(
     const decoded = JSON.parse(new TextDecoder().decode(fromBase64Url(payloadB64))) as SessionUser;
     if (!decoded || !decoded.id || !decoded.role) return null;
     if (decoded.exp < Math.floor(Date.now() / 1000)) return null;
-    if (decoded.role !== "admin" && decoded.role !== "recepcionista") return null;
+    if (
+      decoded.role !== "superadmin" &&
+      decoded.role !== "admin" &&
+      decoded.role !== "recepcionista"
+    ) {
+      return null;
+    }
     return decoded;
   } catch {
     return null;
@@ -198,7 +204,11 @@ export async function requireSession(
     if (!dbUser || dbUser.is_active !== 1) {
       throw new Error("NO_AUTORIZADO: Cuenta inactiva o revocada.");
     }
-    if (dbUser.role !== "admin" && dbUser.role !== "recepcionista") {
+    if (
+      dbUser.role !== "superadmin" &&
+      dbUser.role !== "admin" &&
+      dbUser.role !== "recepcionista"
+    ) {
       throw new Error("NO_AUTORIZADO: Rol inválido.");
     }
     effectiveSession = {
@@ -208,7 +218,12 @@ export async function requireSession(
     };
   }
 
-  if (allowedRoles && !allowedRoles.includes(effectiveSession.role)) {
+  // superadmin tiene acceso total absoluto a cualquier ruta del sistema
+  if (
+    allowedRoles &&
+    effectiveSession.role !== "superadmin" &&
+    !allowedRoles.includes(effectiveSession.role)
+  ) {
     throw new Error("PROHIBIDO: No tienes permisos para esta acción.");
   }
   return effectiveSession;

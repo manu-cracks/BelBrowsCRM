@@ -7,13 +7,19 @@ import { AppError, handleApiError } from "@/lib/http-error";
 export async function GET(request: Request) {
   try {
     const env = await getAppEnv();
-    await requireSession(["admin"], env.SESSION_SECRET, env.DB);
+    const actor = await requireSession(["admin"], env.SESSION_SECRET, env.DB);
+
+    // Superadmin puede restablecer admin y recepcionista; Admin solo recepcionista
+    const whereClause =
+      actor.role === "superadmin"
+        ? "WHERE role IN ('admin', 'recepcionista')"
+        : "WHERE role = 'recepcionista'";
 
     const res = await env.DB.prepare(
       `SELECT id, username, full_name, role, is_active, updated_at
        FROM users
-       WHERE role != 'admin'
-       ORDER BY username ASC`
+       ${whereClause}
+       ORDER BY role ASC, username ASC`
     ).all<{
       id: string;
       username: string;
@@ -57,8 +63,11 @@ export async function POST(request: Request) {
     if (!target) {
       throw new AppError("Usuario no encontrado.", 404);
     }
-    if (target.role === "admin") {
-      throw new AppError("Para cambiar la clave de Admin usa 'Cambiar contraseña' en tu perfil.", 400);
+    if (target.role === "superadmin") {
+      throw new AppError("No se puede restablecer un Superadmin desde este panel.", 403);
+    }
+    if (target.role === "admin" && admin.role !== "superadmin") {
+      throw new AppError("Solo el Superadmin puede restablecer la clave de Admin.", 403);
     }
 
     const nextHash = await hashPassword(newPassword);

@@ -30,7 +30,7 @@ import {
   getLimaNow,
   timeToMinutes,
 } from "@/lib/lima-time";
-import type { BreakReason, PeriodType, SpecialistRecord, UserRole } from "@/lib/types";
+import { isAdminRole, type BreakReason, type PeriodType, type SpecialistRecord, type UserRole } from "@/lib/types";
 
 interface AttendanceBreakRow {
   id: string;
@@ -759,7 +759,7 @@ export default function AsistenciaPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {userRole === "admin" ? (
+          {isAdminRole(userRole) ? (
             <div className="inline-flex rounded-full p-1 bg-[#fffdfb]/90 border border-[#c9b496] shadow-soft">
               {(["diario", "quincenal", "mensual", "anual"] as PeriodType[]).map((p) => (
                 <button
@@ -813,7 +813,7 @@ export default function AsistenciaPage() {
             <QrCode className="w-3.5 h-3.5" />
             Marcación e Historial
           </button>
-          {userRole === "admin" && (
+          {isAdminRole(userRole) && (
             <button
               type="button"
               onClick={() => setActiveTab("nomina")}
@@ -827,7 +827,7 @@ export default function AsistenciaPage() {
               Nómina Individual y PDF
             </button>
           )}
-          {userRole === "admin" && (
+          {isAdminRole(userRole) && (
             <button
               type="button"
               onClick={() => setActiveTab("ajustes")}
@@ -852,7 +852,7 @@ export default function AsistenciaPage() {
             {copiedId === "general" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
             {copiedId === "general" ? "Copiado" : "Copiar Reporte WhatsApp"}
           </button>
-          {userRole === "admin" && (
+          {isAdminRole(userRole) && (
             <button
               type="button"
               onClick={openNewAdjustment}
@@ -1307,7 +1307,7 @@ export default function AsistenciaPage() {
                       <th className="py-2.5 px-2 text-right">Permisos</th>
                       <th className="py-2.5 px-2 text-right text-red-700">Adeudado</th>
                       <th className="py-2.5 px-2 text-right text-emerald-700">H. Extra</th>
-                      {userRole === "admin" && (
+                      {isAdminRole(userRole) && (
                         <th className="py-2.5 pl-2 text-right">Editar</th>
                       )}
                     </tr>
@@ -1315,7 +1315,7 @@ export default function AsistenciaPage() {
                   <tbody className="divide-y divide-line">
                     {filteredAttendances.length === 0 ? (
                       <tr>
-                        <td colSpan={userRole === "admin" ? 10 : 9} className="py-12 text-center">
+                        <td colSpan={isAdminRole(userRole) ? 10 : 9} className="py-12 text-center">
                           <div className="flex flex-col items-center justify-center gap-2">
                             <Clock className="w-6 h-6 text-sub" />
                             <div className="text-sm font-medium text-ink">
@@ -1409,7 +1409,7 @@ export default function AsistenciaPage() {
                             <td className="py-3 px-2 text-right font-semibold text-[#15803d] tabular-nums whitespace-nowrap">
                               {formatDurationExtended(a.overtime_minutes)}
                             </td>
-                            {userRole === "admin" && (
+                            {isAdminRole(userRole) && (
                               <td className="py-3 pl-2 text-right whitespace-nowrap">
                                 <button
                                   type="button"
@@ -1444,7 +1444,7 @@ export default function AsistenciaPage() {
                     Estado en vivo del día · Descarga o imprime el fotocheck QR de cada colaboradora
                   </p>
                 </div>
-                {userRole === "admin" && archivedSpecialists.length > 0 && (
+                {isAdminRole(userRole) && archivedSpecialists.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setShowArchivedSpecs((v) => !v)}
@@ -1502,7 +1502,7 @@ export default function AsistenciaPage() {
                             {liveState.label}
                           </span>
                         </div>
-                        {userRole === "admin" && (
+                        {isAdminRole(userRole) && (
                           <button
                             type="button"
                             onClick={() => void handleToggleSpecialist(sp)}
@@ -1527,7 +1527,7 @@ export default function AsistenciaPage() {
                       </div>
 
                       {/* Pie: acciones limpias por rol */}
-                      <div className={`grid ${userRole === "admin" ? "grid-cols-2" : "grid-cols-1"} gap-2 pt-2 border-t border-[#ece0d1]`}>
+                      <div className={`grid ${isAdminRole(userRole) ? "grid-cols-2" : "grid-cols-1"} gap-2 pt-2 border-t border-[#ece0d1]`}>
                         <button
                           type="button"
                           onClick={() => setBadgeSpec(sp)}
@@ -1536,7 +1536,7 @@ export default function AsistenciaPage() {
                           <QrCode className="w-3.5 h-3.5" />
                           Fotocheck QR
                         </button>
-                        {userRole === "admin" && (
+                        {isAdminRole(userRole) && (
                           <button
                             type="button"
                             onClick={() => {
@@ -1566,7 +1566,7 @@ export default function AsistenciaPage() {
                         </div>
                         <div className="text-[11px] text-sub mt-0.5">{sp.specialty} · Archivada</div>
                       </div>
-                      {userRole === "admin" && (
+                      {isAdminRole(userRole) && (
                         <button
                           type="button"
                           onClick={() => void handleToggleSpecialist(sp)}
@@ -1587,7 +1587,7 @@ export default function AsistenciaPage() {
       {/* ==================================================================== */}
       {/* TAB 2: NÓMINA INDIVIDUAL Y PLANILLA PDF                              */}
       {/* ==================================================================== */}
-      {activeTab === "nomina" && userRole === "admin" && (
+      {activeTab === "nomina" && isAdminRole(userRole) && (
         <div className="space-y-4">
           {/* Selector de colaboradora y acciones */}
           <div className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
@@ -1835,7 +1835,7 @@ export default function AsistenciaPage() {
       {/* ==================================================================== */}
       {/* TAB 3: HISTORIAL DE AJUSTES MANUALES (SOLO ADMIN)                    */}
       {/* ==================================================================== */}
-      {activeTab === "ajustes" && userRole === "admin" && (
+      {activeTab === "ajustes" && isAdminRole(userRole) && (
         <div className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
           <div className="rounded-[18px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-5 space-y-3 overflow-x-auto">
             <div className="flex items-center justify-between">
@@ -1905,7 +1905,7 @@ export default function AsistenciaPage() {
       {/* ==================================================================== */}
       {/* MODAL AJUSTE MANUAL DE ASISTENCIA (SOLO ADMIN)                       */}
       {/* ==================================================================== */}
-      {adjustModalOpen && userRole === "admin" && (
+      {adjustModalOpen && isAdminRole(userRole) && (
         <div className="fixed inset-0 z-50 bg-ink/45 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-[#fffdfb] border border-[#c9b496] rounded-3xl max-w-md w-full p-5 space-y-4 shadow-soft">
             <div className="flex items-center justify-between border-b border-line pb-3">

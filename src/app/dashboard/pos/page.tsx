@@ -28,12 +28,14 @@ import { compressProductImageToWebp } from "@/lib/image-compress";
 import { ToastBanner } from "@/components/ToastBanner";
 import { getLimaNow } from "@/lib/lima-time";
 import { ThermalTicketModal, type TicketPayload } from "@/components/ThermalTicketModal";
+import { isAdminRole } from "@/lib/types";
 import type {
   PaymentMethod,
   ProductRecord,
   ProductUseType,
   SalonConfig,
   SpecialistRecord,
+  UserRole,
 } from "@/lib/types";
 
 interface CartItem {
@@ -53,7 +55,7 @@ export default function PosPage() {
 
   // Escáner continuo + Carrito POS
   const [barcodeInput, setBarcodeInput] = useState("");
-  const [userRole, setUserRole] = useState<"admin" | "recepcionista">("recepcionista");
+  const [userRole, setUserRole] = useState<UserRole>("recepcionista");
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("todos");
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -108,7 +110,7 @@ export default function PosPage() {
       fetch("/api/catalogs", { cache: "no-store" }),
     ]);
     if (meRes.ok) {
-      const me = (await meRes.json()) as { user?: { role?: "admin" | "recepcionista" } };
+      const me = (await meRes.json()) as { user?: { role?: UserRole } };
       if (me.user?.role) setUserRole(me.user.role);
     }
     if (posRes.ok) {
@@ -700,7 +702,7 @@ export default function PosPage() {
                 placeholder="Filtrar producto por nombre o categoría..."
                 className="flex-1 px-3.5 py-2 rounded-xl bg-paper border border-line text-xs text-ink outline-none focus:border-plum"
               />
-              {userRole === "admin" && (
+              {isAdminRole(userRole) && (
                 <button
                   type="button"
                   onClick={openNewProductModal}
@@ -838,7 +840,7 @@ export default function PosPage() {
                             >
                               <Tag className="w-3.5 h-3.5" />
                             </button>
-                            {userRole === "admin" && (
+                            {isAdminRole(userRole) && (
                               <>
                                 <button
                                   type="button"
@@ -1295,7 +1297,7 @@ export default function PosPage() {
                           <Tag className="w-3 h-3 text-plum" />
                           Etiqueta
                         </button>
-                        {userRole === "admin" && (
+                        {isAdminRole(userRole) && (
                           <button
                             type="button"
                             onClick={() => setStockProd(p)}
@@ -1313,7 +1315,7 @@ export default function PosPage() {
                             Consumo
                           </button>
                         )}
-                        {userRole === "admin" && (
+                        {isAdminRole(userRole) && (
                           <>
                             <button
                               type="button"

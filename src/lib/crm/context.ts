@@ -5,7 +5,7 @@ import { getAppEnv } from "../cloudflare";
 /** Inquilino único: todo el personal del salón comparte los datos del CRM. */
 export const CRM_ACCOUNT_ID = "belbros";
 
-export type CrmRole = "owner" | "agent";
+export type CrmRole = "superadmin" | "owner" | "agent";
 
 export interface CrmContext {
   db: D1Database;
@@ -37,8 +37,12 @@ export async function requireCrmContext(minRole: CrmRole): Promise<CrmContext> {
     .bind(userId)
     .first<{ role: string; is_active: number }>();
   if (!user || user.is_active !== 1) throw new CrmError("Cuenta inactiva.", 401);
-  const role: CrmRole = user.role === "admin" ? "owner" : "agent";
-  if (minRole === "owner" && role !== "owner") {
+  const role: CrmRole =
+    user.role === "superadmin" ? "superadmin" : user.role === "admin" ? "owner" : "agent";
+  if (minRole === "superadmin" && role !== "superadmin") {
+    throw new CrmError("Solo el Superadmin tiene acceso a esta sección técnica del CRM.", 403);
+  }
+  if (minRole === "owner" && role !== "owner" && role !== "superadmin") {
     throw new CrmError("No tienes permisos para esta acción.", 403);
   }
   return { db: env.DB, media: env.MEDIA, accountId: CRM_ACCOUNT_ID, userId, role };

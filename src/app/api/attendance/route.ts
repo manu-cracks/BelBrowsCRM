@@ -5,7 +5,7 @@ import { getAppEnv } from "@/lib/cloudflare";
 import { AppError, handleApiError } from "@/lib/http-error";
 import { op_ajustar_asistencia_manual, op_marcar_asistencia_qr } from "@/lib/db/operations";
 import { resolvePeriodRange } from "@/lib/lima-time";
-import type { PeriodType } from "@/lib/types";
+import { isAdminRole, type PeriodType } from "@/lib/types";
 
 export async function GET(request: Request) {
   try {
@@ -14,10 +14,10 @@ export async function GET(request: Request) {
 
     const url = new URL(request.url);
     const requestedPeriod = (url.searchParams.get("period") as PeriodType) || "diario";
-    // Recepcionista solo consulta el día operativo (nómina quincenal/mensual/anual es solo Admin)
-    const period: PeriodType = user.role === "admin" ? requestedPeriod : "diario";
+    // Recepcionista solo consulta el día operativo (nómina quincenal/mensual/anual es solo Admin/Superadmin)
+    const period: PeriodType = isAdminRole(user.role) ? requestedPeriod : "diario";
     const date = url.searchParams.get("date") || undefined;
-    const endDate = user.role === "admin" ? url.searchParams.get("endDate") || undefined : undefined;
+    const endDate = isAdminRole(user.role) ? url.searchParams.get("endDate") || undefined : undefined;
     const range = resolvePeriodRange(period, date, endDate);
 
     const batchQueries: D1PreparedStatement[] = [
@@ -63,7 +63,7 @@ export async function GET(request: Request) {
     const allSpecRes = results[3];
 
     let adjRows: Record<string, unknown>[] = [];
-    if (user.role === "admin") {
+    if (isAdminRole(user.role)) {
       try {
         const adjRes = await env.DB.prepare(
           `SELECT al.id, al.entity_id, al.details_json, al.created_at,
@@ -98,7 +98,7 @@ export async function GET(request: Request) {
       string,
       { servicesCount: number; commissionCents: number; revenueCents: number }
     > = {};
-    if (user.role === "admin") {
+    if (isAdminRole(user.role)) {
       for (const row of (commRes.results ?? []) as Record<string, unknown>[]) {
         commissionsBySpecialist[String(row.specialist_id)] = {
           servicesCount: Number(row.services_count || 0),

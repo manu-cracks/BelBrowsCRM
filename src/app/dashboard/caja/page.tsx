@@ -5,7 +5,7 @@ import { Banknote, Copy, Plus, Search, Smartphone, Trash2, TrendingDown, X } fro
 import { formatSoles, solesToCents } from "@/lib/finance-math";
 import { ToastBanner } from "@/components/ToastBanner";
 import { getLimaNow } from "@/lib/lima-time";
-import type { ExpensePaymentMethod, PeriodType, UserRole } from "@/lib/types";
+import { isAdminRole, type ExpensePaymentMethod, type PeriodType, type UserRole } from "@/lib/types";
 
 const PAYMENT_METHOD_LABELS: Record<string, string> = {
   efectivo: "Efectivo",
@@ -93,7 +93,7 @@ export default function CajaPage() {
   const handleVoidOrRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!voidTarget) return;
-    const action = userRole === "admin" ? "void" : "request_void";
+    const action = isAdminRole(userRole) ? "void" : "request_void";
     const res = await fetch("/api/expenses", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -113,7 +113,7 @@ export default function CajaPage() {
     setFeedback({
       type: "ok",
       text:
-        userRole === "admin"
+        isAdminRole(userRole)
           ? "Egreso anulado con auditoría."
           : "Solicitud de anulación enviada a la Dueña.",
     });
@@ -546,7 +546,7 @@ export default function CajaPage() {
                           onClick={() => setVoidTarget(exp)}
                           className="p-1.5 rounded-lg bg-card hover:bg-[#feecec] text-sub hover:text-[#b91c1c] cursor-pointer"
                           title={
-                            userRole === "admin"
+                            isAdminRole(userRole)
                               ? "Anular egreso definitivamente"
                               : "Solicitar anulación a Dueña"
                           }
@@ -571,7 +571,7 @@ export default function CajaPage() {
           >
             <div className="flex justify-between items-center">
               <h3 className="font-display text-xl font-normal text-rose-700">
-                {userRole === "admin"
+                {isAdminRole(userRole)
                   ? "Anular Egreso Definitivamente"
                   : "Solicitar Anulación de Egreso"}
               </h3>
@@ -594,7 +594,7 @@ export default function CajaPage() {
               type="submit"
               className="w-full py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-card font-medium text-xs cursor-pointer"
             >
-              {userRole === "admin" ? "Confirmar Anulación" : "Enviar Solicitud a Admin"}
+              {isAdminRole(userRole) ? "Confirmar Anulación" : "Enviar Solicitud a Admin"}
             </button>
           </form>
         </div>

@@ -313,7 +313,7 @@ export default function LoginPage() {
                       autoComplete="username"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
-                      placeholder="Ingresa tu usuario"
+                      placeholder="Ej. admin@belbrows.pe"
                       className="w-full pl-10 pr-4 py-3 rounded-full bg-[#f6f1ed] border border-[#e3d9d5] focus:border-plum focus:bg-[#fffdfb] focus:ring-4 focus:ring-plum/10 text-sm text-ink outline-none transition"
                     />
                   </div>

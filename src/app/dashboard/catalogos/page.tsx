@@ -6,6 +6,7 @@ import { CalendarOff, Copy, FolderTree, KeyRound, Pencil, Plus, Search, Settings
 import { formatSoles, solesToCents } from "@/lib/finance-math";
 import { getCategoryVisual } from "@/lib/category-theme";
 import { ToastBanner } from "@/components/ToastBanner";
+import { isAdminRole } from "@/lib/types";
 import type {
   AttendanceSettings,
   BonusSetting,
@@ -78,7 +79,7 @@ export default function CatalogosPage() {
     if (meRes.ok) {
       const me = (await meRes.json()) as { user: { role: UserRole } };
       setUserRole(me.user.role);
-      if (me.user.role !== "admin") {
+      if (!isAdminRole(me.user.role)) {
         router.replace("/dashboard/agenda");
         return;
       }
@@ -456,7 +457,7 @@ export default function CatalogosPage() {
 
       {tab === "servicios" && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          {userRole === "admin" && (
+          {isAdminRole(userRole) && (
             <div className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft h-fit">
             <form
               onSubmit={handleSaveService}
@@ -606,7 +607,7 @@ export default function CatalogosPage() {
 
           <div
             className={`${
-              userRole === "admin" ? "lg:col-span-2" : "lg:col-span-3"
+              isAdminRole(userRole) ? "lg:col-span-2" : "lg:col-span-3"
             } p-[4px] rounded-[22px] bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft`}
           >
             <div className="rounded-[18px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-5 space-y-3.5 overflow-x-auto">
@@ -657,7 +658,7 @@ export default function CatalogosPage() {
                     <th className="py-2.5 px-3 text-right whitespace-nowrap">Duración</th>
                     <th className="py-2.5 px-3 text-right whitespace-nowrap">Comisión</th>
                     <th className="py-2.5 px-3 text-right whitespace-nowrap">Precio</th>
-                    {userRole === "admin" && (
+                    {isAdminRole(userRole) && (
                       <th className="py-2.5 pl-2 text-right whitespace-nowrap">Acción</th>
                     )}
                   </tr>
@@ -690,7 +691,7 @@ export default function CatalogosPage() {
                         <td className="py-3 px-3 text-right font-semibold text-plum tabular-nums whitespace-nowrap">
                           {formatSoles(s.price_cents)}
                         </td>
-                        {userRole === "admin" && (
+                        {isAdminRole(userRole) && (
                           <td className="py-3 pl-2 text-right whitespace-nowrap">
                             <button
                               type="button"
@@ -714,7 +715,7 @@ export default function CatalogosPage() {
 
       {tab === "especialistas" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {userRole === "admin" && (
+          {isAdminRole(userRole) && (
             <form
               onSubmit={handleSaveSpecialist}
               className="bg-card border border-line rounded-2xl p-5 space-y-3 shadow-soft"
@@ -1110,7 +1111,7 @@ export default function CatalogosPage() {
             </div>
           </div>
 
-          {userRole === "admin" && (
+          {isAdminRole(userRole) && (
             <button
               type="submit"
               className="px-5 py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs cursor-pointer"
@@ -1122,7 +1123,7 @@ export default function CatalogosPage() {
         </div>
       )}
 
-      {tab === "config" && userRole === "admin" && (
+      {tab === "config" && isAdminRole(userRole) && (
         <div className="p-[4px] rounded-[22px] bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
           <form
             onSubmit={async (e) => {

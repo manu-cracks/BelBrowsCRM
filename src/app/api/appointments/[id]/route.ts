@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { getAppEnv } from "@/lib/cloudflare";
+import { isAdminRole } from "@/lib/types";
 import { recordAuditLog } from "@/lib/audit";
 import { AppError, handleApiError } from "@/lib/http-error";
 import { withIdempotency } from "@/lib/idempotency";
@@ -89,7 +90,7 @@ export async function POST(
     }
 
     if (action === "reject_service_deletion") {
-      if (user.role !== "admin") {
+      if (!isAdminRole(user.role)) {
         throw new AppError("Solo admin puede rechazar solicitudes.", 403);
       }
       await env.DB.prepare(
@@ -120,7 +121,7 @@ export async function POST(
     }
 
     if (action === "cancel_appointment") {
-      if (user.role !== "admin") {
+      if (!isAdminRole(user.role)) {
         throw new AppError("Solo la Administradora puede cancelar definitivamente una cita.", 403);
       }
       const reason = String(body.reason || "Cita cancelada por administración").trim().slice(0, 300);

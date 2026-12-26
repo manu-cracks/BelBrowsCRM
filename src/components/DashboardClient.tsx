@@ -26,7 +26,7 @@ import { formatSoles } from "@/lib/finance-math";
 import { getCategoryVisual } from "@/lib/category-theme";
 import { AnimatedSoles } from "@/components/AnimatedSoles";
 import { ToastBanner } from "@/components/ToastBanner";
-import type { DashboardSummary, PeriodType, UserRole } from "@/lib/types";
+import { isAdminRole, type DashboardSummary, type PeriodType, type UserRole } from "@/lib/types";
 
 function getLimaGreeting(): string {
   try {
@@ -1044,7 +1044,7 @@ export function DashboardClient({
                     <div className="text-[11px] text-sub">
                       Motivo: {req.deletion_reason || "Sin detalle"}
                     </div>
-                    {userRole === "admin" ? (
+                    {isAdminRole(userRole) ? (
                       <div className="flex gap-2 pt-1">
                         <button
                           type="button"
@@ -1084,7 +1084,7 @@ export function DashboardClient({
                     <div className="text-[11px] text-sub">
                       Motivo: {exp.deletion_request_reason || "Sin detalle"}
                     </div>
-                    {userRole === "admin" ? (
+                    {isAdminRole(userRole) ? (
                       <div className="flex gap-2 pt-1">
                         <button
                           type="button"

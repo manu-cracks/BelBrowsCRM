@@ -6,7 +6,7 @@ import { isWholeSolesCents } from "@/lib/finance-math";
 import { AppError, handleApiError } from "@/lib/http-error";
 import { invalidateDashboardCache } from "@/lib/kv-cache";
 import { getLimaNow, isValidIsoDate, resolvePeriodRange } from "@/lib/lima-time";
-import type { ExpensePaymentMethod, PeriodType } from "@/lib/types";
+import { isAdminRole, type ExpensePaymentMethod, type PeriodType } from "@/lib/types";
 
 const ALLOWED_EXPENSE_METHODS = new Set<ExpensePaymentMethod>(["efectivo", "yape"]);
 
@@ -113,7 +113,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "reject_void") {
-      if (user.role !== "admin") {
+      if (!isAdminRole(user.role)) {
         throw new AppError("Solo admin puede rechazar solicitudes.", 403);
       }
       await env.DB.prepare(
@@ -125,7 +125,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "void") {
-      if (user.role !== "admin") {
+      if (!isAdminRole(user.role)) {
         throw new AppError("Solo la Administradora puede anular egresos definitivamente.", 403);
       }
       const reason = String(body.reason || "Anulado por administración").trim().slice(0, 300);

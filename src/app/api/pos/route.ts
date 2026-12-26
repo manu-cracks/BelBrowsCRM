@@ -10,6 +10,7 @@ import {
   op_registrar_consumo_interno,
 } from "@/lib/db/operations";
 import { getLimaNow } from "@/lib/lima-time";
+import { isAdminRole } from "@/lib/types";
 
 export async function GET(request: Request) {
   try {
@@ -127,7 +128,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "stock_ingress" || action === "stock_adjust") {
-      if (user.role !== "admin") {
+      if (!isAdminRole(user.role)) {
         throw new AppError("Solo la Administradora puede ingresar o ajustar stock.", 403);
       }
       const qty = Math.round(Number(body.quantity || 0));
@@ -185,7 +186,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "upsert_product") {
-      if (user.role !== "admin") {
+      if (!isAdminRole(user.role)) {
         throw new AppError("Solo la Administradora puede crear o editar productos.", 403);
       }
       const id = body.id ? String(body.id) : `prd-${crypto.randomUUID()}`;
@@ -253,7 +254,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "archive_product") {
-      if (user.role !== "admin") {
+      if (!isAdminRole(user.role)) {
         throw new AppError("Solo la Administradora puede eliminar/archivar productos.", 403);
       }
       const productId = String(body.productId || "").trim();
