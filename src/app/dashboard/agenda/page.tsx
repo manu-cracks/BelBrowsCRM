@@ -965,7 +965,7 @@ export default function AgendaPage() {
                       {appt.appointment_code}
                     </span>
                     <span className="px-2 py-0.5 rounded-lg bg-line text-[11px] text-body-strong">
-                      {appt.modality === "cita_whatsapp" ? "Cita Previa WhatsApp" : "Sin Cita (Walk-in)"}
+                      Cita Previa WhatsApp
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-lg text-[11px] font-medium ${
@@ -1143,539 +1143,580 @@ export default function AgendaPage() {
         </div>
       )}
 
-      {/* Modal Nueva Cita */}
+      {/* Modal Nueva Cita — Rediseño 2 Columnas (Desktop) + 100% Responsivo (Móvil) */}
       {showNewModal && (
-        <div className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-sm flex items-start justify-center p-3 sm:p-6 overflow-y-auto">
-          <form
-            onSubmit={handleCreateAppointment}
-            className="bg-card border border-line rounded-3xl max-w-3xl w-full p-5 sm:p-6 space-y-5 my-4 shadow-soft"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
-              <div>
-                <h2 className="font-display text-2xl font-normal text-ink flex items-center gap-2">
-                  <UserPlus className="w-5 h-5 text-plum" />
-                  Registrar Nueva Cita
-                </h2>
-                <p className="text-[11px] text-sub">
-                  Elige la fecha, verifica ocupación real y confirma con pago adelantado o completo
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="flex items-center gap-1.5 bg-paper border border-[#c9b496] rounded-xl px-2.5 py-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-plum" />
-                  <input
-                    type="date"
-                    value={modalDate}
-                    min={getLimaNow().dateStr}
-                    onChange={(e) => setModalDate(e.target.value)}
-                    className="bg-transparent text-xs font-medium text-ink outline-none"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowNewModal(false)}
-                  className="p-1.5 rounded-full bg-line text-sub hover:text-ink cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Fila 1: Consulta DNI (Opcional, primero) + Modalidad */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
-              <div className="sm:col-span-2">
-                <label className="text-xs text-sub block mb-1">
-                  DNI (Opcional — autocompleta Nombres y Apellidos)
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={8}
-                    value={clientDni}
-                    onChange={(e) => {
-                      const val = e.target.value.replace(/\D/g, "").slice(0, 8);
-                      setClientDni(val);
-                      if (dniNotice) setDniNotice(null);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && clientDni.length === 8) {
-                        e.preventDefault();
-                        void handleLookupDni();
-                      }
-                    }}
-                    placeholder="Ej. 72345678"
-                    className="flex-1 px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink font-mono tracking-wider"
-                  />
-                  <button
-                    type="button"
-                    disabled={dniLoading || clientDni.length !== 8}
-                    onClick={() => void handleLookupDni()}
-                    className="px-3.5 py-2 rounded-xl bg-plum hover:bg-plum-soft disabled:opacity-50 text-paper text-xs font-medium flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                  >
-                    <Search className="w-3.5 h-3.5" />
-                    {dniLoading ? "Consultando..." : "Consultar DNI"}
-                  </button>
-                </div>
-                {dniNotice && (
-                  <p
-                    className={`mt-1 text-[11px] ${
-                      dniNotice.type === "ok" ? "text-emerald-700" : "text-rose-700"
-                    }`}
-                  >
-                    {dniNotice.text}
+        <div className="fixed inset-0 z-50 bg-ink/45 backdrop-blur-sm flex items-start sm:items-center justify-center p-2.5 sm:p-5 overflow-y-auto">
+          <div className="p-[4px] rounded-[26px] bg-[#fffdfb]/95 border border-[#c9b496] shadow-2xl max-w-5xl w-full my-auto">
+            <form
+              onSubmit={handleCreateAppointment}
+              className="rounded-[22px] border border-[#ddd0bc] bg-[#fffdfb] p-4 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto"
+            >
+              {/* Cabecera del Modal */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e5dac9] pb-3">
+                <div>
+                  <h2 className="font-display text-xl sm:text-2xl font-normal text-ink flex items-center gap-2">
+                    <UserPlus className="w-5 h-5 text-plum shrink-0" />
+                    Registrar Nueva Cita
+                  </h2>
+                  <p className="text-[11px] text-sub">
+                    Cita Previa WhatsApp · Verifica disponibilidad real y confirma con pago
                   </p>
-                )}
-              </div>
-
-              <div>
-                <label className="text-xs text-sub block mb-1">Modalidad</label>
-                <select
-                  value={modality}
-                  onChange={(e) => setModality(e.target.value as AppointmentModality)}
-                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
-                >
-                  <option value="cita_whatsapp">Cita Previa WhatsApp</option>
-                  <option value="sin_cita">Sin Cita (Walk-in)</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Fila 2: Nombres *, Apellidos *, Celular * */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="text-xs text-sub block mb-1">Nombres *</label>
-                <input
-                  type="text"
-                  required
-                  value={clientFirstName}
-                  onChange={(e) => setClientFirstName(e.target.value)}
-                  placeholder="Ej. María Fernanda"
-                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-sub block mb-1">Apellidos *</label>
-                <input
-                  type="text"
-                  required
-                  value={clientLastName}
-                  onChange={(e) => setClientLastName(e.target.value)}
-                  placeholder="Ej. Pérez Gómez"
-                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
-                />
-              </div>
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs text-sub">Celular (9 dígitos) *</label>
-                  <span
-                    className={`text-[10px] font-mono ${
-                      clientPhone.length === 9 ? "text-emerald-700 font-semibold" : "text-sub"
-                    }`}
-                  >
-                    {clientPhone.length}/9
-                  </span>
                 </div>
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  maxLength={9}
-                  pattern="[0-9]{9}"
-                  required
-                  value={clientPhone}
-                  onChange={(e) => setClientPhone(e.target.value.replace(/\D/g, "").slice(0, 9))}
-                  placeholder="Ej. 987654321"
-                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink font-mono tracking-wider"
-                />
-              </div>
-            </div>
-
-            {/* Modo asignación + Selector de Servicios */}
-            <div className="space-y-3 bg-paper border border-line rounded-2xl p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-medium text-ink flex items-center gap-1.5">
-                  <Users className="w-4 h-4 text-plum" />
-                  Servicios y Asignación de Especialistas
-                </span>
-                <div className="flex items-center gap-2 text-xs">
+                <div className="flex items-center gap-2 ml-auto">
+                  <label className="flex items-center gap-2 bg-paper border border-[#c9b496] rounded-xl px-3 py-1.5 text-xs">
+                    <span className="text-[11px] font-medium text-sub">Fecha:</span>
+                    <input
+                      type="date"
+                      value={modalDate}
+                      min={getLimaNow().dateStr}
+                      onChange={(e) => setModalDate(e.target.value)}
+                      className="bg-transparent text-xs font-semibold text-ink outline-none cursor-pointer"
+                    />
+                  </label>
                   <button
                     type="button"
-                    onClick={() => setAssignmentMode("multi")}
-                    className={`px-2.5 py-1 rounded-lg cursor-pointer ${
-                      assignmentMode === "multi"
-                        ? "bg-plum text-paper font-medium"
-                        : "bg-card text-sub"
-                    }`}
+                    onClick={() => setShowNewModal(false)}
+                    className="p-2 rounded-full bg-line text-sub hover:text-ink cursor-pointer"
                   >
-                    Multi-Especialista
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAssignmentMode("unico")}
-                    className={`px-2.5 py-1 rounded-lg cursor-pointer ${
-                      assignmentMode === "unico"
-                        ? "bg-plum text-paper font-medium"
-                        : "bg-card text-sub"
-                    }`}
-                  >
-                    Especialista Único
+                    <X className="w-4 h-4" />
                   </button>
                 </div>
               </div>
 
-              {assignmentMode === "unico" && (
-                <select
-                  value={singleSpecialistId}
-                  onChange={(e) => setSingleSpecialistId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-card border border-line text-xs text-ink"
-                >
-                  <option value="">-- Seleccionar especialista única --</option>
-                  {specialists.map((sp) => (
-                    <option key={sp.id} value={sp.id}>
-                      {sp.full_name} ({sp.specialty})
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              <select
-                value=""
-                onChange={(e) => {
-                  if (e.target.value) handleAddDraftService(e.target.value);
-                }}
-                className="w-full px-3 py-2 rounded-xl bg-card border border-line text-xs text-plum-soft font-medium"
-              >
-                <option value="">+ Agregar servicio a la cita...</option>
-                {services.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    [{s.business_unit === "micropigmentacion" ? "MICRO" : s.category_name}] {s.name} —{" "}
-                    {formatSoles(s.price_cents)} ({s.duration_minutes} min)
-                  </option>
-                ))}
-              </select>
-
-              {draftItems.map((item, idx) => {
-                const srv = services.find((s) => s.id === item.serviceId);
-                return (
-                  <div
-                    key={`${item.serviceId}-${idx}`}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-card border border-line text-xs"
-                  >
+              {/* Cuerpo en 2 columnas equilibradas en desktop / 1 columna fluida en celular */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                {/* COLUMNA IZQUIERDA (7/12): Clienta + Servicios + Disponibilidad y Horarios */}
+                <div className="lg:col-span-7 space-y-4">
+                  {/* Bloque 1: Datos de la Clienta */}
+                  <div className="rounded-2xl bg-paper/75 border border-line p-3.5 sm:p-4 space-y-3">
                     <div>
-                      <span className="font-medium text-ink">{srv?.name}</span>
-                      <span className="text-sub ml-2">
-                        {formatSoles(srv?.price_cents || 0)} · {srv?.duration_minutes}m
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-xs text-sub">
+                          DNI (Opcional — autocompleta Nombres y Apellidos)
+                        </label>
+                        <span className="text-[10px] font-mono text-sub">{clientDni.length}/8</span>
+                      </div>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={8}
+                          value={clientDni}
+                          onChange={(e) => {
+                            const val = e.target.value.replace(/\D/g, "").slice(0, 8);
+                            setClientDni(val);
+                            if (dniNotice) setDniNotice(null);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && clientDni.length === 8) {
+                              e.preventDefault();
+                              void handleLookupDni();
+                            }
+                          }}
+                          placeholder="Ej. 72345678"
+                          className="flex-1 px-3 py-2 rounded-xl bg-card border border-line text-xs text-ink font-mono tracking-wider"
+                        />
+                        <button
+                          type="button"
+                          disabled={dniLoading || clientDni.length !== 8}
+                          onClick={() => void handleLookupDni()}
+                          className="px-4 py-2 rounded-xl bg-plum hover:bg-plum-soft disabled:opacity-50 text-paper text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                        >
+                          <Search className="w-3.5 h-3.5" />
+                          {dniLoading ? "Consultando..." : "Consultar DNI"}
+                        </button>
+                      </div>
+                      {dniNotice && (
+                        <p
+                          className={`mt-1 text-[11px] ${
+                            dniNotice.type === "ok" ? "text-emerald-700" : "text-rose-700"
+                          }`}
+                        >
+                          {dniNotice.text}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
+                        <label className="text-xs text-sub block mb-1">Nombres *</label>
+                        <input
+                          type="text"
+                          required
+                          value={clientFirstName}
+                          onChange={(e) => setClientFirstName(e.target.value)}
+                          placeholder="Ej. María Fernanda"
+                          className="w-full px-3 py-2 rounded-xl bg-card border border-line text-xs text-ink"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs text-sub block mb-1">Apellidos *</label>
+                        <input
+                          type="text"
+                          required
+                          value={clientLastName}
+                          onChange={(e) => setClientLastName(e.target.value)}
+                          placeholder="Ej. Pérez Gómez"
+                          className="w-full px-3 py-2 rounded-xl bg-card border border-line text-xs text-ink"
+                        />
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-xs text-sub">Celular *</label>
+                          <span
+                            className={`text-[10px] font-mono ${
+                              clientPhone.length === 9 ? "text-emerald-700 font-semibold" : "text-sub"
+                            }`}
+                          >
+                            {clientPhone.length}/9
+                          </span>
+                        </div>
+                        <input
+                          type="tel"
+                          inputMode="numeric"
+                          maxLength={9}
+                          pattern="[0-9]{9}"
+                          required
+                          value={clientPhone}
+                          onChange={(e) =>
+                            setClientPhone(e.target.value.replace(/\D/g, "").slice(0, 9))
+                          }
+                          placeholder="Ej. 987654321"
+                          className="w-full px-3 py-2 rounded-xl bg-card border border-line text-xs text-ink font-mono tracking-wider"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Bloque 2: Servicios y Asignación de Especialistas */}
+                  <div className="space-y-3 bg-paper/75 border border-line rounded-2xl p-3.5 sm:p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-ink flex items-center gap-1.5">
+                        <Users className="w-4 h-4 text-plum" />
+                        Servicios y Especialistas
+                      </span>
+                      <div className="inline-flex rounded-xl p-0.5 bg-card border border-line text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setAssignmentMode("multi")}
+                          className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                            assignmentMode === "multi"
+                              ? "bg-plum text-paper font-medium"
+                              : "text-sub hover:text-ink"
+                          }`}
+                        >
+                          Multi-Especialista
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAssignmentMode("unico")}
+                          className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                            assignmentMode === "unico"
+                              ? "bg-plum text-paper font-medium"
+                              : "text-sub hover:text-ink"
+                          }`}
+                        >
+                          Especialista Único
+                        </button>
+                      </div>
+                    </div>
+
+                    {assignmentMode === "unico" && (
+                      <select
+                        value={singleSpecialistId}
+                        onChange={(e) => setSingleSpecialistId(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl bg-card border border-line text-xs text-ink"
+                      >
+                        <option value="">-- Seleccionar especialista única --</option>
+                        {specialists.map((sp) => (
+                          <option key={sp.id} value={sp.id}>
+                            {sp.full_name} ({sp.specialty})
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        if (e.target.value) handleAddDraftService(e.target.value);
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl bg-card border border-[#c9b496] text-xs text-plum font-medium"
+                    >
+                      <option value="">+ Agregar servicio a la cita...</option>
+                      {services.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          [{s.business_unit === "micropigmentacion" ? "MICRO" : s.category_name}] {s.name} —{" "}
+                          {formatSoles(s.price_cents)} ({s.duration_minutes} min)
+                        </option>
+                      ))}
+                    </select>
+
+                    {draftItems.length > 0 && (
+                      <div className="space-y-1.5">
+                        {draftItems.map((item, idx) => {
+                          const srv = services.find((s) => s.id === item.serviceId);
+                          return (
+                            <div
+                              key={`${item.serviceId}-${idx}`}
+                              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-card border border-line text-xs"
+                            >
+                              <div className="min-w-0">
+                                <span className="font-medium text-ink">{srv?.name}</span>
+                                <span className="text-sub ml-2 whitespace-nowrap">
+                                  {formatSoles(srv?.price_cents || 0)} · {srv?.duration_minutes}m
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                {assignmentMode === "multi" && (
+                                  <select
+                                    value={item.specialistId}
+                                    onChange={(e) =>
+                                      setDraftItems((prev) =>
+                                        prev.map((d, i) =>
+                                          i === idx ? { ...d, specialistId: e.target.value } : d
+                                        )
+                                      )
+                                    }
+                                    className="px-2.5 py-1 rounded-lg bg-paper border border-line text-xs text-ink"
+                                  >
+                                    {specialists.map((sp) => (
+                                      <option key={sp.id} value={sp.id}>
+                                        {sp.full_name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDraftItems((prev) => prev.filter((_, i) => i !== idx))
+                                  }
+                                  className="p-1 text-rose-600 hover:text-rose-700 cursor-pointer"
+                                >
+                                  <X className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Bloque 3: Disponibilidad Real + Bloques de 30 minutos */}
+                  <div className="space-y-2.5">
+                    <div className="rounded-xl bg-[#faf5ee] border border-[#e3d5c3] p-3 space-y-2">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-semibold uppercase tracking-[0.14em] text-plum">
+                          Disponibilidad real el {modalDate}
+                        </span>
+                        {modalDateLoading && (
+                          <span className="text-sub animate-pulse">Actualizando...</span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {relevantSpecialistsOccupancy.map(
+                          ({ specialist, blockedReason, busyRanges }) => (
+                            <div
+                              key={specialist.id}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] border ${
+                                blockedReason
+                                  ? "bg-rose-50 border-rose-200 text-rose-800"
+                                  : busyRanges.length > 0
+                                    ? "bg-amber-50/80 border-amber-200 text-amber-900"
+                                    : "bg-emerald-50/80 border-emerald-200 text-emerald-800"
+                              }`}
+                            >
+                              <strong>{specialist.full_name.split(" ")[0]}:</strong>{" "}
+                              {blockedReason
+                                ? `Bloqueada (${blockedReason})`
+                                : busyRanges.length === 0
+                                  ? "Libre todo el día"
+                                  : `Ocupada ${busyRanges.map((r) => `${r.start}–${r.end}`).join(", ")}`}
+                            </div>
+                          )
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-medium text-ink">
+                        Horario Disponible (Bloques 30 min)
+                      </label>
+                      {selectedSlotObject?.overallEndTime && (
+                        <span className="text-[11px] font-semibold text-plum">
+                          {selectedSlotTime} → {selectedSlotObject.overallEndTime}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 max-h-40 overflow-y-auto p-0.5">
+                      {availableSlots.map((slot) => (
+                        <button
+                          key={slot.time}
+                          type="button"
+                          disabled={!slot.isSelectable}
+                          onClick={() => setSelectedSlotTime(slot.time)}
+                          title={slot.reason || `Disponible hasta ${slot.overallEndTime}`}
+                          className={`py-2 px-1 rounded-xl text-xs font-medium transition ${
+                            selectedSlotTime === slot.time
+                              ? "bg-plum text-paper font-semibold shadow-xs"
+                              : slot.isSelectable
+                                ? "bg-paper border border-line text-ink hover:border-plum/60 cursor-pointer"
+                                : "bg-paper/40 border border-card text-faint line-through cursor-not-allowed"
+                          }`}
+                        >
+                          {slot.time}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* COLUMNA DERECHA (5/12): Resumen + Pago Obligatorio Efecto Espejo + Confirmar */}
+                <div className="lg:col-span-5 space-y-3.5 lg:sticky lg:top-0">
+                  {/* Resumen en vivo de la cita */}
+                  <div className="rounded-2xl bg-gradient-to-b from-[#faf5ee] to-[#f4ece2] border border-[#d8c7b0] p-4 space-y-2 text-xs">
+                    <div className="flex items-center justify-between border-b border-[#e3d5c3] pb-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-plum">
+                        Resumen de Reserva
+                      </span>
+                      <span className="font-mono text-[11px] font-semibold text-ink">
+                        {modalDate} {selectedSlotTime ? `· ${selectedSlotTime}` : ""}
                       </span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      {assignmentMode === "multi" && (
-                        <select
-                          value={item.specialistId}
-                          onChange={(e) =>
-                            setDraftItems((prev) =>
-                              prev.map((d, i) => (i === idx ? { ...d, specialistId: e.target.value } : d))
-                            )
-                          }
-                          className="px-2.5 py-1 rounded-lg bg-paper border border-line text-xs text-ink"
-                        >
-                          {specialists.map((sp) => (
-                            <option key={sp.id} value={sp.id}>
-                              {sp.full_name}
-                            </option>
-                          ))}
-                        </select>
-                      )}
+
+                    {selectedSlotObject?.plans && selectedSlotObject.plans.length > 0 ? (
+                      <div className="space-y-1">
+                        {selectedSlotObject.plans.map((p, i) => (
+                          <div
+                            key={`${p.serviceId}-${i}`}
+                            className="flex items-center justify-between text-[11px] bg-white/75 border border-[#e5dac9] rounded-lg px-2.5 py-1"
+                          >
+                            <span className="truncate font-medium text-ink">
+                              {p.startTime}–{p.endTime} · {p.serviceName}
+                            </span>
+                            <span className="text-sub ml-2 shrink-0">
+                              {p.specialistName.split(" ")[0]}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-sub">
+                        Agrega servicios y elige un horario para ver el itinerario exacto.
+                      </p>
+                    )}
+
+                    <div className="flex items-center justify-between pt-2 border-t border-[#e3d5c3]">
+                      <span className="font-medium text-sub">Total de la cita</span>
+                      <span className="font-display text-2xl text-ink tabular-nums">
+                        {formatSoles(draftTotalCents)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Modalidad de Pago Obligatoria */}
+                  <div className="space-y-3 bg-paper border border-[#d8c7b0] rounded-2xl p-4">
+                    <div className="text-xs font-semibold text-ink">
+                      Modalidad de Pago (Obligatorio)
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs">
                       <button
                         type="button"
-                        onClick={() => setDraftItems((prev) => prev.filter((_, i) => i !== idx))}
-                        className="p-1 text-rose-600 hover:text-rose-700 cursor-pointer"
+                        onClick={() => {
+                          setPaymentType("adelantado");
+                          setMixCash("");
+                          setMixYape("");
+                        }}
+                        className={`py-2.5 px-2.5 rounded-xl font-semibold border transition cursor-pointer ${
+                          paymentType === "adelantado"
+                            ? "bg-plum text-paper border-plum shadow-soft"
+                            : "bg-card text-body border-line hover:border-plum/50"
+                        }`}
                       >
-                        <X className="w-4 h-4" />
+                        Pago Adelantado
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPaymentType("completo");
+                          setMixCash("");
+                          setMixYape("");
+                        }}
+                        className={`py-2.5 px-2.5 rounded-xl font-semibold border transition cursor-pointer ${
+                          paymentType === "completo"
+                            ? "bg-[#15803d] text-white border-[#15803d] shadow-soft"
+                            : "bg-card text-body border-line hover:border-emerald-400"
+                        }`}
+                      >
+                        Pago Completo
                       </button>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
 
-            {/* Ocupación de Especialistas + Bloques de 30 minutos */}
-            <div className="space-y-3">
-              {/* Estado de ocupación visible en la fecha elegida */}
-              <div className="rounded-xl bg-[#faf5ee] border border-[#e3d5c3] p-3 space-y-2">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-semibold uppercase tracking-[0.14em] text-plum">
-                    Disponibilidad real el {modalDate}
-                  </span>
-                  {modalDateLoading && (
-                    <span className="text-sub animate-pulse">Actualizando horarios...</span>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {relevantSpecialistsOccupancy.map(({ specialist, blockedReason, busyRanges }) => (
-                    <div
-                      key={specialist.id}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] border ${
-                        blockedReason
-                          ? "bg-rose-50 border-rose-200 text-rose-800"
-                          : busyRanges.length > 0
-                            ? "bg-amber-50/80 border-amber-200 text-amber-900"
-                            : "bg-emerald-50/80 border-emerald-200 text-emerald-800"
-                      }`}
-                    >
-                      <strong>{specialist.full_name.split(" ")[0]}:</strong>{" "}
-                      {blockedReason
-                        ? `Bloqueada (${blockedReason})`
-                        : busyRanges.length === 0
-                          ? "Libre todo el día"
-                          : `Ocupada ${busyRanges.map((r) => `${r.start}–${r.end}`).join(", ")}`}
+                    {paymentType === "adelantado" && (
+                      <div className="space-y-2">
+                        <div>
+                          <label className="text-[11px] text-sub block mb-1">
+                            Monto de adelanto (S/ enteros) *
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            step="1"
+                            inputMode="numeric"
+                            required
+                            value={initialPaySoles}
+                            onChange={(e) => {
+                              setInitialPaySoles(e.target.value);
+                              setMixCash("");
+                              setMixYape("");
+                            }}
+                            placeholder={`Ej. ${refAdvanceSoles}`}
+                            className="w-full px-3 py-2 rounded-xl bg-card border border-line text-xs text-ink font-semibold"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 text-[11px] bg-card border border-line rounded-xl p-2.5">
+                          <div>
+                            <span className="text-sub block">Cobra ahora</span>
+                            <strong className="text-[#15803d] text-xs">
+                              {formatSoles(initPayCents)}
+                            </strong>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-sub block">Saldo en salón</span>
+                            <strong className="text-plum text-xs">
+                              {formatSoles(pendingBalanceCents)}
+                            </strong>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 3 Botones Efecto Cristal / Espejo */}
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-medium text-sub block">
+                        Medio de pago ({paymentType === "completo" ? "Pago Completo" : "Adelanto"})
+                      </label>
+                      <div className="grid grid-cols-3 gap-2 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setInitialMethod("efectivo")}
+                          className={`relative overflow-hidden py-2.5 px-2 rounded-xl font-semibold transition-all cursor-pointer backdrop-blur-sm ${
+                            initialMethod === "efectivo"
+                              ? "bg-gradient-to-b from-[#22a055] via-[#15803d] to-[#116530] text-white border border-emerald-300/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.55),0_8px_18px_-6px_rgba(21,128,61,0.55)] scale-[1.01]"
+                              : "bg-gradient-to-b from-[#f4fcf6] to-[#e4f6ea] text-[#14532d] border border-[#a9d7ba] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] hover:border-[#15803d]"
+                          }`}
+                        >
+                          <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+                          <span className="relative z-10">Efectivo</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setInitialMethod("yape")}
+                          className={`relative overflow-hidden py-2.5 px-2 rounded-xl font-semibold transition-all cursor-pointer backdrop-blur-sm ${
+                            initialMethod === "yape"
+                              ? "bg-gradient-to-b from-[#9434a8] via-[#742284] to-[#571763] text-white border border-purple-300/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.55),0_8px_18px_-6px_rgba(116,34,132,0.58)] scale-[1.01]"
+                              : "bg-gradient-to-b from-[#faf5fd] to-[#f0e3f7] text-[#5b1a68] border border-[#cfaee6] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] hover:border-[#742284]"
+                          }`}
+                        >
+                          <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+                          <span className="relative z-10">Yape</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setInitialMethod("mixto")}
+                          className={`relative overflow-hidden py-2.5 px-2 rounded-xl font-semibold transition-all cursor-pointer backdrop-blur-sm ${
+                            initialMethod === "mixto"
+                              ? "bg-gradient-to-r from-[#15803d] via-[#455161] to-[#742284] text-white border border-white/60 shadow-[inset_0_1px_1px_rgba(255,255,255,0.5),0_8px_18px_-6px_rgba(75,46,82,0.55)] scale-[1.01]"
+                              : "bg-gradient-to-r from-[#eefaf2] via-[#f8f5fb] to-[#f4e8fa] text-ink border border-[#cbb8d4] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] hover:border-plum"
+                          }`}
+                        >
+                          <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+                          <span className="relative z-10">Mixto</span>
+                        </button>
+                      </div>
                     </div>
-                  ))}
-                </div>
-              </div>
 
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-ink">
-                  Horario Disponible (Bloques 30 min · America/Lima)
-                </label>
-                {selectedSlotObject?.overallEndTime && (
-                  <span className="text-[11px] font-medium text-plum">
-                    {selectedSlotTime} → {selectedSlotObject.overallEndTime}
-                  </span>
-                )}
-              </div>
-
-              <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-44 overflow-y-auto p-1">
-                {availableSlots.map((slot) => (
-                  <button
-                    key={slot.time}
-                    type="button"
-                    disabled={!slot.isSelectable}
-                    onClick={() => setSelectedSlotTime(slot.time)}
-                    title={slot.reason || `Disponible hasta ${slot.overallEndTime}`}
-                    className={`py-2 px-1 rounded-xl text-xs font-medium transition ${
-                      selectedSlotTime === slot.time
-                        ? "bg-plum text-paper font-semibold shadow-xs"
-                        : slot.isSelectable
-                          ? "bg-paper border border-line text-ink hover:border-plum/60 cursor-pointer"
-                          : "bg-paper/40 border border-card text-faint line-through cursor-not-allowed"
-                    }`}
-                  >
-                    {slot.time}
-                  </button>
-                ))}
-              </div>
-
-              {/* Itinerario encadenado en vivo */}
-              {selectedSlotObject?.plans && selectedSlotObject.plans.length > 0 && (
-                <div className="rounded-xl bg-emerald-50/60 border border-emerald-200 p-2.5 text-[11px] text-emerald-900 space-y-1">
-                  <div className="font-semibold uppercase tracking-wider text-[10px] text-emerald-800">
-                    Itinerario confirmado de la cita
+                    {initialMethod === "mixto" && (
+                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-line">
+                        <div>
+                          <label className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#15803d] block mb-1">
+                            Efectivo (S/)
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            inputMode="numeric"
+                            value={mixCash}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setMixCash(val);
+                              const totalSoles = Math.round(initPayCents / 100);
+                              const cashNum = Math.max(0, Math.round(Number(val) || 0));
+                              setMixYape(
+                                val === "" ? "" : String(Math.max(0, totalSoles - cashNum))
+                              );
+                            }}
+                            placeholder="Ej. 30"
+                            className="w-full px-3 py-1.5 rounded-lg bg-[#f4fcf6] border border-[#a9d7ba] text-xs text-[#14532d] font-medium"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#742284] block mb-1">
+                            Yape (S/)
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            inputMode="numeric"
+                            value={mixYape}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setMixYape(val);
+                              const totalSoles = Math.round(initPayCents / 100);
+                              const yapeNum = Math.max(0, Math.round(Number(val) || 0));
+                              setMixCash(
+                                val === "" ? "" : String(Math.max(0, totalSoles - yapeNum))
+                              );
+                            }}
+                            placeholder="Ej. 20"
+                            className="w-full px-3 py-1.5 rounded-lg bg-[#faf5fd] border border-[#cfaee6] text-xs text-[#5b1a68] font-medium"
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {selectedSlotObject.plans.map((p, i) => (
-                      <span
-                        key={`${p.serviceId}-${i}`}
-                        className="px-2 py-0.5 rounded-md bg-white/80 border border-emerald-200 font-medium"
-                      >
-                        {p.startTime}–{p.endTime} · {p.serviceName} ({p.specialistName.split(" ")[0]})
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
 
-            {/* Modalidad de Pago Obligatoria: Pago Adelantado vs Pago Completo */}
-            <div className="space-y-3.5 bg-paper border border-[#d8c7b0] rounded-2xl p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
-                <div className="text-xs font-semibold text-ink">
-                  Modalidad de Pago (Obligatorio para reservar)
-                </div>
-                <div className="text-xs text-sub">
-                  Total cita: <strong className="text-ink text-sm">{formatSoles(draftTotalCents)}</strong>
-                </div>
-              </div>
-
-              {/* Selector 2 modalidades: Adelantado vs Completo */}
-              <div className="grid grid-cols-2 gap-2.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPaymentType("adelantado");
-                    setMixCash("");
-                    setMixYape("");
-                  }}
-                  className={`py-2.5 px-3 rounded-xl font-semibold border transition cursor-pointer ${
-                    paymentType === "adelantado"
-                      ? "bg-plum text-paper border-plum shadow-soft"
-                      : "bg-card text-body border-line hover:border-plum/50"
-                  }`}
-                >
-                  Pago Adelantado
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPaymentType("completo");
-                    setMixCash("");
-                    setMixYape("");
-                  }}
-                  className={`py-2.5 px-3 rounded-xl font-semibold border transition cursor-pointer ${
-                    paymentType === "completo"
-                      ? "bg-[#15803d] text-white border-[#15803d] shadow-soft"
-                      : "bg-card text-body border-line hover:border-emerald-400"
-                  }`}
-                >
-                  Pago Completo ({formatSoles(draftTotalCents)})
-                </button>
-              </div>
-
-              {paymentType === "adelantado" && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-                  <div>
-                    <label className="text-xs text-sub block mb-1">
-                      Monto de adelanto (S/ enteros) *
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      step="1"
-                      inputMode="numeric"
-                      required
-                      value={initialPaySoles}
-                      onChange={(e) => {
-                        setInitialPaySoles(e.target.value);
-                        setMixCash("");
-                        setMixYape("");
-                      }}
-                      placeholder={`Ej. ${refAdvanceSoles}`}
-                      className="w-full px-3 py-2 rounded-xl bg-card border border-line text-xs text-ink font-semibold"
-                    />
-                  </div>
-                  <div className="rounded-xl bg-card border border-line px-3 py-2 text-xs space-y-0.5">
-                    <div className="flex justify-between">
-                      <span className="text-sub">Cobra ahora:</span>
-                      <strong className="text-[#15803d]">{formatSoles(initPayCents)}</strong>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-sub">Saldo en salón:</span>
-                      <strong className="text-plum">{formatSoles(pendingBalanceCents)}</strong>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* 3 Botones de Método de Pago con Efecto Cristal / Espejo */}
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-medium text-sub block">
-                  Medio de pago ({paymentType === "completo" ? "Pago Completo" : "Adelanto"})
-                </label>
-                <div className="grid grid-cols-3 gap-2.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setInitialMethod("efectivo")}
-                    className={`relative overflow-hidden py-2.5 px-3 rounded-xl font-semibold transition-all cursor-pointer backdrop-blur-sm ${
-                      initialMethod === "efectivo"
-                        ? "bg-gradient-to-b from-[#22a055] via-[#15803d] to-[#116530] text-white border border-emerald-300/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.55),0_8px_18px_-6px_rgba(21,128,61,0.55)] scale-[1.01]"
-                        : "bg-gradient-to-b from-[#f4fcf6] to-[#e4f6ea] text-[#14532d] border border-[#a9d7ba] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] hover:border-[#15803d]"
-                    }`}
-                  >
-                    <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
-                    <span className="relative z-10">Efectivo</span>
-                  </button>
+                  <input
+                    type="text"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Notas internas opcionales..."
+                    className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                  />
 
                   <button
-                    type="button"
-                    onClick={() => setInitialMethod("yape")}
-                    className={`relative overflow-hidden py-2.5 px-3 rounded-xl font-semibold transition-all cursor-pointer backdrop-blur-sm ${
-                      initialMethod === "yape"
-                        ? "bg-gradient-to-b from-[#9434a8] via-[#742284] to-[#571763] text-white border border-purple-300/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.55),0_8px_18px_-6px_rgba(116,34,132,0.58)] scale-[1.01]"
-                        : "bg-gradient-to-b from-[#faf5fd] to-[#f0e3f7] text-[#5b1a68] border border-[#cfaee6] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] hover:border-[#742284]"
-                    }`}
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full py-3 rounded-xl bg-plum hover:bg-plum-soft disabled:opacity-60 text-paper font-semibold text-sm shadow-soft cursor-pointer"
                   >
-                    <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
-                    <span className="relative z-10">Yape</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setInitialMethod("mixto")}
-                    className={`relative overflow-hidden py-2.5 px-3 rounded-xl font-semibold transition-all cursor-pointer backdrop-blur-sm ${
-                      initialMethod === "mixto"
-                        ? "bg-gradient-to-r from-[#15803d] via-[#455161] to-[#742284] text-white border border-white/60 shadow-[inset_0_1px_1px_rgba(255,255,255,0.5),0_8px_18px_-6px_rgba(75,46,82,0.55)] scale-[1.01]"
-                        : "bg-gradient-to-r from-[#eefaf2] via-[#f8f5fb] to-[#f4e8fa] text-ink border border-[#cbb8d4] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] hover:border-plum"
-                    }`}
-                  >
-                    <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
-                    <span className="relative z-10">Mixto</span>
+                    {submitting
+                      ? "Guardando cita..."
+                      : initPayCents > 0
+                        ? `Confirmar Cita · Cobrar ${formatSoles(initPayCents)}`
+                        : "Confirmar y Registrar Cita"}
                   </button>
                 </div>
               </div>
-
-              {initialMethod === "mixto" && (
-                <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-line">
-                  <div>
-                    <label className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#15803d] block mb-1">
-                      Efectivo (S/)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      inputMode="numeric"
-                      value={mixCash}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setMixCash(val);
-                        const totalSoles = Math.round(initPayCents / 100);
-                        const cashNum = Math.max(0, Math.round(Number(val) || 0));
-                        setMixYape(val === "" ? "" : String(Math.max(0, totalSoles - cashNum)));
-                      }}
-                      placeholder="Ej. 30"
-                      className="w-full px-3 py-1.5 rounded-lg bg-[#f4fcf6] border border-[#a9d7ba] text-xs text-[#14532d] font-medium"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#742284] block mb-1">
-                      Yape (S/)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      inputMode="numeric"
-                      value={mixYape}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setMixYape(val);
-                        const totalSoles = Math.round(initPayCents / 100);
-                        const yapeNum = Math.max(0, Math.round(Number(val) || 0));
-                        setMixCash(val === "" ? "" : String(Math.max(0, totalSoles - yapeNum)));
-                      }}
-                      placeholder="Ej. 20"
-                      className="w-full px-3 py-1.5 rounded-lg bg-[#faf5fd] border border-[#cfaee6] text-xs text-[#5b1a68] font-medium"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Notas internas opcionales..."
-              className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
-            />
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full py-3 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-sm cursor-pointer"
-            >
-              {submitting ? "Guardando cita..." : "Confirmar y Registrar Cita"}
-            </button>
-          </form>
+            </form>
+          </div>
         </div>
       )}
 
