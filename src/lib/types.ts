@@ -168,6 +168,7 @@ export interface ProductRecord {
   min_stock: number;
   in_shopping_list: number;
   is_active: number;
+  image_url?: string | null;
 }
 
 export interface DashboardSummary {

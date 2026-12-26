@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  ImagePlus,
   Minus,
   PackagePlus,
   Pencil,
@@ -23,6 +24,7 @@ import {
 } from "lucide-react";
 import { formatSoles, solesToCents } from "@/lib/finance-math";
 import { renderProductBarcodeLabelDataUrl } from "@/lib/barcode-label";
+import { compressProductImageToWebp } from "@/lib/image-compress";
 import { ToastBanner } from "@/components/ToastBanner";
 import { getLimaNow } from "@/lib/lima-time";
 import { ThermalTicketModal, type TicketPayload } from "@/components/ThermalTicketModal";
@@ -84,6 +86,10 @@ export default function PosPage() {
   const [newProdComm, setNewProdComm] = useState("");
   const [newProdStock, setNewProdStock] = useState("");
   const [newProdMinStock, setNewProdMinStock] = useState("");
+  const [prodImageBlob, setProdImageBlob] = useState<Blob | null>(null);
+  const [prodImagePreview, setProdImagePreview] = useState<string | null>(null);
+  const [prodImageKb, setProdImageKb] = useState<number | null>(null);
+  const [removeExistingImage, setRemoveExistingImage] = useState(false);
 
   // Modal Etiqueta Térmica (Código de Barras Code 128)
   const [labelProd, setLabelProd] = useState<ProductRecord | null>(null);
@@ -341,6 +347,10 @@ export default function PosPage() {
     setNewProdComm("");
     setNewProdStock("");
     setNewProdMinStock("");
+    setProdImageBlob(null);
+    setProdImagePreview(null);
+    setProdImageKb(null);
+    setRemoveExistingImage(false);
     setShowNewProd(true);
   };
 
@@ -354,7 +364,25 @@ export default function PosPage() {
     setNewProdComm(p.commission_cents > 0 ? String(Math.round(p.commission_cents / 100)) : "");
     setNewProdStock(String(p.stock));
     setNewProdMinStock(String(p.min_stock));
+    setProdImageBlob(null);
+    setProdImagePreview(p.image_url || null);
+    setProdImageKb(null);
+    setRemoveExistingImage(false);
     setShowNewProd(true);
+  };
+
+  const handleSelectProductImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const { blob, previewUrl, kb } = await compressProductImageToWebp(file, 400);
+      setProdImageBlob(blob);
+      setProdImagePreview(previewUrl);
+      setProdImageKb(kb);
+      setRemoveExistingImage(false);
+    } catch {
+      setFeedback({ type: "err", text: "No se pudo procesar la imagen seleccionada." });
+    }
   };
 
   const handleArchiveProduct = async (p: ProductRecord) => {
@@ -398,15 +426,43 @@ export default function PosPage() {
         minStock: Number(newProdMinStock || 2),
       }),
     });
-    const data = (await res.json()) as { error?: string };
+    const data = (await res.json()) as { error?: string; product?: { id: string } };
     if (!res.ok) {
       setFeedback({ type: "err", text: data.error || "Error guardando producto." });
       return;
     }
+
+    const savedId = data.product?.id || editingProductId;
+    if (savedId && prodImageBlob) {
+      const fd = new FormData();
+      fd.append("file", new File([prodImageBlob], `${savedId}.webp`, { type: "image/webp" }));
+      const imgRes = await fetch(`/api/pos/product-image/${savedId}`, {
+        method: "POST",
+        body: fd,
+      });
+      if (!imgRes.ok) {
+        const imgErr = (await imgRes.json().catch(() => ({}))) as { error?: string };
+        setFeedback({
+          type: "err",
+          text: `Producto guardado, pero falló la foto: ${imgErr.error || "revisa R2"}`,
+        });
+        setShowNewProd(false);
+        setEditingProductId(null);
+        loadPos();
+        return;
+      }
+    } else if (savedId && removeExistingImage) {
+      await fetch(`/api/pos/product-image/${savedId}`, { method: "DELETE" });
+    }
+
     setShowNewProd(false);
     setEditingProductId(null);
     setNewProdName("");
     setNewProdBarcode("");
+    setProdImageBlob(null);
+    setProdImagePreview(null);
+    setProdImageKb(null);
+    setRemoveExistingImage(false);
     setFeedback({
       type: "ok",
       text: editingProductId
@@ -707,7 +763,7 @@ export default function PosPage() {
                     className="p-[3px] rounded-2xl bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft"
                   >
                     <div className="h-full rounded-[13px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-4 flex flex-col justify-between gap-3">
-                      <div className="space-y-1.5">
+                      <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[10px] px-2 py-0.5 rounded bg-line text-body uppercase">
                             {p.use_type === "consumo_interno" ? "Consumo Interno" : p.category}
@@ -718,16 +774,32 @@ export default function PosPage() {
                             {stockLabel}
                           </span>
                         </div>
-                        <div className="font-medium text-sm text-ink leading-snug">{p.name}</div>
-                        <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
-                          <span className="font-mono text-mute">
-                            {p.barcode ? `EAN: ${p.barcode}` : "Sin código"}
-                          </span>
-                          {p.use_type !== "consumo_interno" && (
-                            <span className="text-sub tabular-nums">
-                              Valor stock: <strong className="text-ink">{formatSoles(p.stock * p.price_cents)}</strong>
-                            </span>
+                        <div className="flex items-center gap-3">
+                          {p.image_url ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={p.image_url}
+                              alt={p.name}
+                              className="w-14 h-14 rounded-xl object-cover border border-[#e3d5c3] shrink-0 bg-paper"
+                            />
+                          ) : (
+                            <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-[#faf5ee] to-[#f1e6d8] border border-[#e3d5c3] flex items-center justify-center shrink-0 text-plum/65">
+                              <ShoppingBag className="w-5 h-5" />
+                            </div>
                           )}
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="font-medium text-sm text-ink leading-snug line-clamp-2">
+                              {p.name}
+                            </div>
+                            <div className="text-[11px] font-mono text-mute truncate">
+                              {p.barcode ? `EAN: ${p.barcode}` : "Sin código"}
+                            </div>
+                            {p.use_type !== "consumo_interno" && (
+                              <div className="text-[11px] text-sub tabular-nums">
+                                Valor stock: <strong className="text-ink">{formatSoles(p.stock * p.price_cents)}</strong>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -1129,7 +1201,23 @@ export default function PosPage() {
                 const useBadge = useMeta[p.use_type] ?? { label: p.use_type, cls: "bg-line text-body" };
                 return (
                   <tr key={p.id} className="hover:bg-paper/70 transition-colors">
-                    <td className="py-2.5 pr-3 font-medium text-ink">{p.name}</td>
+                    <td className="py-2.5 pr-3 font-medium text-ink">
+                      <div className="flex items-center gap-2.5">
+                        {p.image_url ? (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={p.image_url}
+                            alt={p.name}
+                            className="w-8 h-8 rounded-lg object-cover border border-[#e3d5c3] shrink-0"
+                          />
+                        ) : (
+                          <div className="w-8 h-8 rounded-lg bg-paper border border-line flex items-center justify-center shrink-0 text-sub">
+                            <ShoppingBag className="w-3.5 h-3.5" />
+                          </div>
+                        )}
+                        <span>{p.name}</span>
+                      </div>
+                    </td>
                     <td className="py-2.5 px-3 font-mono text-sub whitespace-nowrap">{p.barcode || "—"}</td>
                     <td className="py-2.5 px-3 whitespace-nowrap">
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${useBadge.cls}`}>
@@ -1412,6 +1500,55 @@ export default function PosPage() {
               >
                 <X className="w-4 h-4" />
               </button>
+            </div>
+
+            {/* Foto referencial opcional (comprimida a 400x400 WebP en R2, 0 espacio en D1) */}
+            <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-paper border border-line">
+              {prodImagePreview ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={prodImagePreview}
+                  alt="Vista previa"
+                  className="w-16 h-16 rounded-xl object-cover border border-[#c9b496] shrink-0"
+                />
+              ) : (
+                <div className="w-16 h-16 rounded-xl bg-card border border-dashed border-line flex items-center justify-center text-sub shrink-0">
+                  <ImagePlus className="w-5 h-5" />
+                </div>
+              )}
+              <div className="flex-1 min-w-0 space-y-1 text-[11px]">
+                <div className="font-medium text-ink">Foto referencial (opcional)</div>
+                <div className="text-sub">
+                  {prodImageKb
+                    ? `Optimizada automáticamente: ${prodImageKb} KB (WebP)`
+                    : "Se comprime a WebP (~20 KB) en R2 sin ocupar la BD."}
+                </div>
+                <div className="flex items-center gap-2 pt-0.5">
+                  <label className="px-2.5 py-1 rounded-lg bg-plum/10 hover:bg-plum/20 text-plum font-medium cursor-pointer">
+                    {prodImagePreview ? "Cambiar foto" : "Subir foto"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleSelectProductImage}
+                      className="hidden"
+                    />
+                  </label>
+                  {prodImagePreview && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProdImageBlob(null);
+                        setProdImagePreview(null);
+                        setProdImageKb(null);
+                        setRemoveExistingImage(true);
+                      }}
+                      className="text-rose-600 hover:underline cursor-pointer"
+                    >
+                      Quitar
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
             <input
               type="text"

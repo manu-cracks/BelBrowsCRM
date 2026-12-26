@@ -57,9 +57,31 @@ export async function GET(request: Request) {
       items: itemsBySale.get(String(s.id)) ?? [],
     }));
 
+    let imageIndex: Record<string, number> = {};
+    if (env.BELL_PRO_KV) {
+      try {
+        const raw = (await env.BELL_PRO_KV.get("pos:product_images_v1", "json")) as Record<
+          string,
+          number
+        > | null;
+        if (raw && typeof raw === "object") imageIndex = raw;
+      } catch {
+        // Ignorar fallo de lectura KV
+      }
+    }
+
+    const products = ((productsRes.results ?? []) as Record<string, unknown>[]).map((p) => {
+      const pid = String(p.id);
+      const ver = imageIndex[pid];
+      return {
+        ...p,
+        image_url: ver ? `/api/pos/product-image/${pid}?v=${ver}` : null,
+      };
+    });
+
     return NextResponse.json({
       date,
-      products: productsRes.results ?? [],
+      products,
       sales,
       movements: movementsRes.results ?? [],
     });
@@ -249,6 +271,25 @@ export async function POST(request: Request) {
       )
         .bind(productId)
         .run();
+
+      // Limpiar imagen en R2 e índice KV para no dejar archivos huérfanos
+      if (env.MEDIA) {
+        await env.MEDIA.delete(`products/${productId}.webp`).catch(() => undefined);
+      }
+      if (env.BELL_PRO_KV) {
+        try {
+          const raw = (await env.BELL_PRO_KV.get("pos:product_images_v1", "json")) as Record<
+            string,
+            number
+          > | null;
+          if (raw && productId in raw) {
+            delete raw[productId];
+            await env.BELL_PRO_KV.put("pos:product_images_v1", JSON.stringify(raw));
+          }
+        } catch {
+          // No bloquear
+        }
+      }
       await recordAuditLog(env.DB, {
         userId: user.id,
         action: "pos.archive_product",
