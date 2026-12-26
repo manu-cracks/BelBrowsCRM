@@ -1375,6 +1375,9 @@ export default function AgendaPage() {
                       const qualifiedIds = new Set(qualifiedForAll.map((q) => q.id));
                       const otherSpecs = activeSpecs.filter((sp) => !qualifiedIds.has(sp.id));
 
+                      const cleanSpecName = (name: string) =>
+                        name.replace(/\s*\([^)]*\)\s*/g, "").trim() || name;
+
                       return (
                         <select
                           value={singleSpecialistId}
@@ -1383,19 +1386,19 @@ export default function AgendaPage() {
                         >
                           <option value="">-- Seleccionar especialista única --</option>
                           {qualifiedForAll.length > 0 && (
-                            <optgroup label="★ Especialistas calificadas">
+                            <optgroup label="★ Calificadas">
                               {qualifiedForAll.map((sp) => (
                                 <option key={sp.id} value={sp.id}>
-                                  {sp.full_name} ({sp.specialty})
+                                  {cleanSpecName(sp.full_name)} — {sp.specialty}
                                 </option>
                               ))}
                             </optgroup>
                           )}
                           {otherSpecs.length > 0 && (
-                            <optgroup label="Otras especialistas (suplencia)">
+                            <optgroup label="Suplencia">
                               {otherSpecs.map((sp) => (
                                 <option key={sp.id} value={sp.id}>
-                                  {sp.full_name} ({sp.specialty})
+                                  {cleanSpecName(sp.full_name)} — {sp.specialty}
                                 </option>
                               ))}
                             </optgroup>
@@ -1421,7 +1424,7 @@ export default function AgendaPage() {
                     </select>
 
                     {draftItems.length > 0 && (
-                      <div className="space-y-1.5">
+                      <div className="rounded-xl bg-card border border-line divide-y divide-line overflow-hidden">
                         {draftItems.map((item, idx) => {
                           const srv = services.find((s) => s.id === item.serviceId);
                           const activeSpecs = specialists.filter((sp) => sp.is_active === 1);
@@ -1434,24 +1437,30 @@ export default function AgendaPage() {
                             assignmentMode === "multi" &&
                             Boolean(item.specialistId) &&
                             !qualifiedIds.has(item.specialistId);
+                          const cleanName = (name: string) =>
+                            name.replace(/\s*\([^)]*\)\s*/g, "").trim() || name;
 
                           return (
                             <div
                               key={`${item.serviceId}-${idx}`}
-                              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-card border border-line text-xs"
+                              className="flex items-center justify-between gap-3 px-3 py-2 text-xs hover:bg-paper/40 transition-colors"
                             >
-                              <div className="min-w-0">
-                                <span className="font-medium text-ink">{srv?.name}</span>
-                                <span className="text-sub ml-2 whitespace-nowrap">
-                                  {formatSoles(srv?.price_cents || 0)} · {srv?.duration_minutes}m
-                                </span>
-                                {isSub && (
-                                  <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-medium">
-                                    Suplencia
+                              <div className="flex-1 min-w-0">
+                                <div className="font-medium text-ink truncate" title={srv?.name}>
+                                  {srv?.name}
+                                </div>
+                                <div className="flex items-center gap-1.5 text-[11px] text-sub mt-0.5">
+                                  <span>
+                                    {formatSoles(srv?.price_cents || 0)} · {srv?.duration_minutes} min
                                   </span>
-                                )}
+                                  {isSub && (
+                                    <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 text-[10px] font-medium">
+                                      Suplencia
+                                    </span>
+                                  )}
+                                </div>
                               </div>
-                              <div className="flex items-center gap-2 shrink-0">
+                              <div className="flex items-center gap-1.5 shrink-0">
                                 {assignmentMode === "multi" && (
                                   <select
                                     value={item.specialistId}
@@ -1462,22 +1471,22 @@ export default function AgendaPage() {
                                         )
                                       )
                                     }
-                                    className="px-2.5 py-1 rounded-lg bg-paper border border-line text-xs text-ink"
+                                    className="w-36 sm:w-44 px-2.5 py-1.5 rounded-lg bg-paper border border-line text-xs text-ink truncate"
                                   >
                                     {qualified.length > 0 && (
-                                      <optgroup label="★ Especialistas calificadas">
+                                      <optgroup label="★ Calificadas">
                                         {qualified.map((sp) => (
                                           <option key={sp.id} value={sp.id}>
-                                            {sp.full_name}
+                                            {cleanName(sp.full_name)}
                                           </option>
                                         ))}
                                       </optgroup>
                                     )}
                                     {others.length > 0 && (
-                                      <optgroup label="Otras (suplencia)">
+                                      <optgroup label="Suplencia">
                                         {others.map((sp) => (
                                           <option key={sp.id} value={sp.id}>
-                                            {sp.full_name} ({sp.specialty})
+                                            {cleanName(sp.full_name)}
                                           </option>
                                         ))}
                                       </optgroup>
@@ -1489,9 +1498,10 @@ export default function AgendaPage() {
                                   onClick={() =>
                                     setDraftItems((prev) => prev.filter((_, i) => i !== idx))
                                   }
-                                  className="p-1 text-rose-600 hover:text-rose-700 cursor-pointer"
+                                  className="p-1 rounded-md text-rose-500 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
+                                  title="Quitar servicio"
                                 >
-                                  <X className="w-4 h-4" />
+                                  <X className="w-3.5 h-3.5" />
                                 </button>
                               </div>
                             </div>
