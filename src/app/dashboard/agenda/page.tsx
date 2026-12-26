@@ -965,7 +965,7 @@ export default function AgendaPage() {
                       {appt.appointment_code}
                     </span>
                     <span className="px-2 py-0.5 rounded-lg bg-line text-[11px] text-body-strong">
-                      {appt.modality === "cita_whatsapp" ? "Cita WhatsApp" : "Sin Cita (Walk-in)"}
+                      {appt.modality === "cita_whatsapp" ? "Cita Previa WhatsApp" : "Sin Cita (Walk-in)"}
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-lg text-[11px] font-medium ${
@@ -1235,7 +1235,7 @@ export default function AgendaPage() {
                   onChange={(e) => setModality(e.target.value as AppointmentModality)}
                   className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
                 >
-                  <option value="cita_whatsapp">Cita WhatsApp (Previa)</option>
+                  <option value="cita_whatsapp">Cita Previa WhatsApp</option>
                   <option value="sin_cita">Sin Cita (Walk-in)</option>
                 </select>
               </div>
