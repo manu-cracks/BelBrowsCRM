@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { formatSoles } from "@/lib/finance-math";
+import { renderFullQrBadgeDataUrl } from "@/lib/qr-badge-canvas";
 import {
   formatDurationExtended,
   getLimaNow,
@@ -284,12 +285,18 @@ export default function AsistenciaPage() {
   }, [loadData]);
 
   useEffect(() => {
-    if (!badgeSpec) return;
+    if (!badgeSpec) {
+      setBadgeUrl("");
+      return;
+    }
     let active = true;
     const renderBadge = async () => {
       try {
-        const { default: QRCode } = await import("qrcode");
-        const url = await QRCode.toDataURL(badgeSpec.qr_code, { width: 240, margin: 1 });
+        const url = await renderFullQrBadgeDataUrl({
+          fullName: badgeSpec.full_name,
+          specialty: badgeSpec.specialty,
+          qrCode: badgeSpec.qr_code,
+        });
         if (active) setBadgeUrl(url);
       } catch {
         // Ignorar fallo generando vista previa QR
@@ -2029,47 +2036,49 @@ export default function AsistenciaPage() {
       )}
 
       {/* ==================================================================== */}
-      {/* MODAL FOTOCHECK QR (IMPRESIÓN TÉRMICA 80MM)                          */}
+      {/* MODAL FOTOCHECK QR COMPLETO (PLANTILLA BLUSH & GOLD)                 */}
       {/* ==================================================================== */}
       {badgeSpec && (
-        <div className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-card border border-line rounded-3xl max-w-xs w-full p-5 space-y-4 text-center shadow-soft">
+        <div className="fixed inset-0 z-[60] bg-ink/45 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#fffdfb] border border-[#c9b496] rounded-3xl max-w-sm w-full p-5 space-y-4 text-center shadow-2xl">
             <div className="flex justify-between items-center">
-              <span className="text-xs font-medium text-plum-soft">Fotocheck QR Asistencia</span>
+              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-plum">
+                Fotocheck QR Completo
+              </span>
               <button
                 type="button"
                 onClick={() => setBadgeSpec(null)}
-                className="text-sub cursor-pointer"
+                className="p-1 rounded-full bg-line text-sub hover:text-ink cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div
               id={printMode !== "payroll" ? "thermal-ticket-print-area" : undefined}
-              className="bg-[#ffffff] text-[#1c1c1c] rounded-2xl p-4 space-y-2"
+              className="rounded-2xl overflow-hidden bg-[#fdf8f4] border border-[#e3d5c3] shadow-soft flex items-center justify-center min-h-[380px]"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/images/belbrows-logo.jpg"
-                alt="Bel Brows Centro Estética"
-                width={640}
-                height={421}
-                className="w-28 h-auto mx-auto object-contain grayscale contrast-125"
-              />
-              {badgeUrl && <img src={badgeUrl} alt="QR" className="mx-auto w-44 h-44" />}
-              <div className="font-medium text-sm">{badgeSpec.full_name}</div>
-              <div className="text-xs text-faint">{badgeSpec.specialty}</div>
-              <div className="font-mono text-[11px]">{badgeSpec.qr_code}</div>
+              {badgeUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={badgeUrl}
+                  alt={`Fotocheck QR ${badgeSpec.full_name}`}
+                  className="w-full h-auto max-h-[62vh] object-contain"
+                />
+              ) : (
+                <div className="py-16 text-xs text-sub animate-pulse">
+                  Generando fotocheck en alta resolución...
+                </div>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-2">
               {badgeUrl && (
                 <a
                   href={badgeUrl}
-                  download={`QR-${badgeSpec.full_name.replace(/\s+/g, "_")}.png`}
-                  className="py-2.5 rounded-xl bg-paper border border-line hover:border-plum text-ink font-medium text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                  download={`Fotocheck-QR-${badgeSpec.full_name.replace(/\s+/g, "_")}.png`}
+                  className="py-2.5 rounded-xl bg-paper border border-[#c9b496] hover:border-plum text-ink font-medium text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-4 h-4 text-plum" />
-                  Descargar PNG
+                  Descargar Ficha
                 </a>
               )}
               <button
