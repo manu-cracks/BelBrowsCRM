@@ -94,6 +94,8 @@ export default function PosPage() {
   // Modal Etiqueta Térmica (Código de Barras Code 128)
   const [labelProd, setLabelProd] = useState<ProductRecord | null>(null);
   const [labelUrl, setLabelUrl] = useState("");
+  // Modal Vista Ampliada (Lightbox) de foto de producto
+  const [previewProd, setPreviewProd] = useState<ProductRecord | null>(null);
 
   const bufferRef = useRef("");
   const lastKeyRef = useRef(0);
@@ -776,16 +778,43 @@ export default function PosPage() {
                         </div>
                         <div className="flex items-center gap-3">
                           {p.image_url ? (
-                            /* eslint-disable-next-line @next/next/no-img-element */
-                            <img
-                              src={p.image_url}
-                              alt={p.name}
-                              className="w-14 h-14 rounded-xl object-cover border border-[#e3d5c3] shrink-0 bg-paper"
-                            />
+                            <button
+                              type="button"
+                              onClick={() => setPreviewProd(p)}
+                              title="Ver foto ampliada"
+                              className="w-14 h-14 rounded-xl overflow-hidden border border-[#e3d5c3] hover:border-plum shrink-0 bg-paper transition-transform hover:scale-105 cursor-pointer"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={p.image_url}
+                                alt={p.name}
+                                className="w-full h-full object-cover"
+                              />
+                            </button>
                           ) : (
-                            <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-[#faf5ee] to-[#f1e6d8] border border-[#e3d5c3] flex items-center justify-center shrink-0 text-plum/65">
-                              <ShoppingBag className="w-5 h-5" />
-                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (userRole === "admin") openEditProductModal(p);
+                              }}
+                              title={
+                                userRole === "admin"
+                                  ? "Clic para subir foto del producto"
+                                  : "Bel Brows"
+                              }
+                              className={`w-14 h-14 rounded-xl bg-gradient-to-br from-[#fffdfb] to-[#f4ece2] border border-[#e3d5c3] flex items-center justify-center p-1.5 shrink-0 ${
+                                userRole === "admin"
+                                  ? "hover:border-plum transition-transform hover:scale-105 cursor-pointer"
+                                  : "cursor-default"
+                              }`}
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src="/images/belbrows-logo-plum.png"
+                                alt="Bel Brows"
+                                className="w-full h-full object-contain opacity-80"
+                              />
+                            </button>
                           )}
                           <div className="min-w-0 flex-1 space-y-0.5">
                             <div className="font-medium text-sm text-ink leading-snug line-clamp-2">
@@ -1204,16 +1233,37 @@ export default function PosPage() {
                     <td className="py-2.5 pr-3 font-medium text-ink">
                       <div className="flex items-center gap-2.5">
                         {p.image_url ? (
-                          /* eslint-disable-next-line @next/next/no-img-element */
-                          <img
-                            src={p.image_url}
-                            alt={p.name}
-                            className="w-8 h-8 rounded-lg object-cover border border-[#e3d5c3] shrink-0"
-                          />
+                          <button
+                            type="button"
+                            onClick={() => setPreviewProd(p)}
+                            title="Ver foto ampliada"
+                            className="w-8 h-8 rounded-lg overflow-hidden border border-[#e3d5c3] hover:border-plum shrink-0 cursor-pointer"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={p.image_url}
+                              alt={p.name}
+                              className="w-full h-full object-cover"
+                            />
+                          </button>
                         ) : (
-                          <div className="w-8 h-8 rounded-lg bg-paper border border-line flex items-center justify-center shrink-0 text-sub">
-                            <ShoppingBag className="w-3.5 h-3.5" />
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (userRole === "admin") openEditProductModal(p);
+                            }}
+                            title={userRole === "admin" ? "Subir foto" : "Bel Brows"}
+                            className={`w-8 h-8 rounded-lg bg-[#faf5ee] border border-[#e3d5c3] flex items-center justify-center p-1 shrink-0 ${
+                              userRole === "admin" ? "hover:border-plum cursor-pointer" : "cursor-default"
+                            }`}
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src="/images/belbrows-logo-plum.png"
+                              alt="Bel Brows"
+                              className="w-full h-full object-contain opacity-80"
+                            />
+                          </button>
                         )}
                         <span>{p.name}</span>
                       </div>
@@ -1693,6 +1743,67 @@ export default function PosPage() {
                 Imprimir
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Vista Ampliada (Lightbox) de Foto de Producto */}
+      {previewProd && previewProd.image_url && (
+        <div
+          onClick={() => setPreviewProd(null)}
+          className="fixed inset-0 z-[65] bg-ink/60 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#fffdfb] border border-[#c9b496] rounded-3xl max-w-sm w-full p-4 space-y-3 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-plum">
+                {previewProd.category}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPreviewProd(null)}
+                className="p-1 rounded-full bg-line text-sub hover:text-ink cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="rounded-2xl overflow-hidden border border-[#e3d5c3] bg-paper aspect-square">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={previewProd.image_url}
+                alt={previewProd.name}
+                className="w-full h-full object-cover"
+              />
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <div className="min-w-0">
+                <div className="font-semibold text-sm text-ink truncate">{previewProd.name}</div>
+                <div className="text-[11px] text-sub">
+                  Stock: <strong>{previewProd.stock} {previewProd.unit_measure}</strong>
+                  {previewProd.barcode ? ` · EAN ${previewProd.barcode}` : ""}
+                </div>
+              </div>
+              <div className="font-display text-2xl text-ink shrink-0">
+                {previewProd.use_type === "consumo_interno"
+                  ? "Cabina"
+                  : formatSoles(previewProd.price_cents)}
+              </div>
+            </div>
+            {userRole === "admin" && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = previewProd;
+                  setPreviewProd(null);
+                  openEditProductModal(target);
+                }}
+                className="w-full py-2 rounded-xl bg-paper border border-[#c9b496] hover:border-plum text-xs font-medium text-plum cursor-pointer"
+              >
+                Editar producto / Cambiar foto
+              </button>
+            )}
           </div>
         </div>
       )}
