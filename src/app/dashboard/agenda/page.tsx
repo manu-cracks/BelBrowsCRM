@@ -62,7 +62,11 @@ export default function AgendaPage() {
   // Modal Nueva Cita
   const [showNewModal, setShowNewModal] = useState(false);
   const [modality, setModality] = useState<AppointmentModality>("cita_whatsapp");
-  const [clientName, setClientName] = useState("");
+  const [clientDni, setClientDni] = useState("");
+  const [dniLoading, setDniLoading] = useState(false);
+  const [dniNotice, setDniNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [clientFirstName, setClientFirstName] = useState("");
+  const [clientLastName, setClientLastName] = useState("");
   const [clientPhone, setClientPhone] = useState("");
   const [assignmentMode, setAssignmentMode] = useState<"unico" | "multi">("multi");
   const [singleSpecialistId, setSingleSpecialistId] = useState("");
@@ -190,9 +194,62 @@ export default function AgendaPage() {
     ]);
   };
 
+  const handleLookupDni = async () => {
+    const cleanDni = clientDni.replace(/\D/g, "").slice(0, 8);
+    setClientDni(cleanDni);
+    if (!/^\d{8}$/.test(cleanDni)) {
+      setDniNotice({ type: "err", text: "Ingresa un DNI de 8 dígitos para consultar." });
+      return;
+    }
+    setDniLoading(true);
+    setDniNotice(null);
+    try {
+      const res = await fetch(`/api/dni?numero=${encodeURIComponent(cleanDni)}`, {
+        cache: "no-store",
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        nombres?: string;
+        apellidos?: string;
+        cached?: boolean;
+      };
+      if (!res.ok) {
+        setDniNotice({
+          type: "err",
+          text: data.error || "No se pudo consultar el DNI. Ingresa los datos manualmente.",
+        });
+        return;
+      }
+      if (data.nombres) setClientFirstName(data.nombres);
+      if (data.apellidos) setClientLastName(data.apellidos);
+      setDniNotice({
+        type: "ok",
+        text: data.cached
+          ? "Datos cargados al instante desde caché."
+          : "Datos encontrados y autocompletados.",
+      });
+    } catch {
+      setDniNotice({
+        type: "err",
+        text: "Error de conexión al consultar DNI. Ingresa Nombres y Apellidos manualmente.",
+      });
+    } finally {
+      setDniLoading(false);
+    }
+  };
+
   const handleCreateAppointment = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
+    const fullClientName = `${clientFirstName.trim()} ${clientLastName.trim()}`.trim();
+    if (!clientFirstName.trim() || !clientLastName.trim()) {
+      setFeedback({ type: "err", text: "Ingresa los Nombres y Apellidos de la clienta." });
+      return;
+    }
+    if (!clientPhone.trim()) {
+      setFeedback({ type: "err", text: "El celular de la clienta es obligatorio." });
+      return;
+    }
     if (!selectedSlotTime) {
       setFeedback({ type: "err", text: "Selecciona un bloque horario de 30 min disponible." });
       return;
@@ -215,8 +272,8 @@ export default function AgendaPage() {
         },
         body: JSON.stringify({
           modality,
-          clientName,
-          clientPhone,
+          clientName: fullClientName,
+          clientPhone: clientPhone.trim(),
           appointmentDate: selectedDate,
           startTime: selectedSlotTime,
           notes,
@@ -239,7 +296,10 @@ export default function AgendaPage() {
         return;
       }
       setShowNewModal(false);
-      setClientName("");
+      setClientDni("");
+      setDniNotice(null);
+      setClientFirstName("");
+      setClientLastName("");
       setClientPhone("");
       setDraftItems([]);
       setSelectedSlotTime("");
@@ -992,7 +1052,53 @@ export default function AgendaPage() {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {/* Fila 1: Consulta DNI (Opcional, primero) + Modalidad */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
+              <div className="sm:col-span-2">
+                <label className="text-xs text-sub block mb-1">
+                  DNI (Opcional — autocompleta Nombres y Apellidos)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={8}
+                    value={clientDni}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/\D/g, "").slice(0, 8);
+                      setClientDni(val);
+                      if (dniNotice) setDniNotice(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && clientDni.length === 8) {
+                        e.preventDefault();
+                        void handleLookupDni();
+                      }
+                    }}
+                    placeholder="Ej. 72345678"
+                    className="flex-1 px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink font-mono tracking-wider"
+                  />
+                  <button
+                    type="button"
+                    disabled={dniLoading || clientDni.length !== 8}
+                    onClick={() => void handleLookupDni()}
+                    className="px-3.5 py-2 rounded-xl bg-plum hover:bg-plum-soft disabled:opacity-50 text-paper text-xs font-medium flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  >
+                    <Search className="w-3.5 h-3.5" />
+                    {dniLoading ? "Consultando..." : "Consultar DNI"}
+                  </button>
+                </div>
+                {dniNotice && (
+                  <p
+                    className={`mt-1 text-[11px] ${
+                      dniNotice.type === "ok" ? "text-emerald-700" : "text-rose-700"
+                    }`}
+                  >
+                    {dniNotice.text}
+                  </p>
+                )}
+              </div>
+
               <div>
                 <label className="text-xs text-sub block mb-1">Modalidad</label>
                 <select
@@ -1004,14 +1110,29 @@ export default function AgendaPage() {
                   <option value="sin_cita">Sin Cita (Walk-in)</option>
                 </select>
               </div>
+            </div>
+
+            {/* Fila 2: Nombres *, Apellidos *, Celular * */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="text-xs text-sub block mb-1">Nombre completo *</label>
+                <label className="text-xs text-sub block mb-1">Nombres *</label>
                 <input
                   type="text"
                   required
-                  value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
-                  placeholder="Ej. María Pérez"
+                  value={clientFirstName}
+                  onChange={(e) => setClientFirstName(e.target.value)}
+                  placeholder="Ej. María Fernanda"
+                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-sub block mb-1">Apellidos *</label>
+                <input
+                  type="text"
+                  required
+                  value={clientLastName}
+                  onChange={(e) => setClientLastName(e.target.value)}
+                  placeholder="Ej. Pérez Gómez"
                   className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
                 />
               </div>
