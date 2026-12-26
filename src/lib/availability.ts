@@ -102,6 +102,45 @@ export function isSpecialistBusyInWindow(
   return false;
 }
 
+export function getSpecialistOccupancySummary(
+  specialistId: string,
+  dateStr: string,
+  appointments: AppointmentRow[],
+  blocks: SpecialistBlock[]
+): {
+  blockedReason: string | null;
+  busyRanges: Array<{ start: string; end: string; clientName: string }>;
+} {
+  const activeBlock = blocks.find(
+    (b) =>
+      b.is_active === 1 &&
+      b.specialist_id === specialistId &&
+      dateStr >= b.start_date &&
+      dateStr <= b.end_date
+  );
+
+  const busyRanges: Array<{ start: string; end: string; clientName: string }> = [];
+  for (const appt of appointments) {
+    if (appt.appointment_date !== dateStr) continue;
+    if (appt.status === "cancelada" || appt.status === "completada") continue;
+    for (const item of appt.services ?? []) {
+      if (item.specialist_id !== specialistId) continue;
+      if (item.status === "completada" || item.released_at) continue;
+      busyRanges.push({
+        start: item.start_time || appt.start_time,
+        end: item.end_time || appt.end_time,
+        clientName: appt.client_name,
+      });
+    }
+  }
+  busyRanges.sort((a, b) => a.start.localeCompare(b.start));
+
+  return {
+    blockedReason: activeBlock ? activeBlock.reason || "Bloqueada" : null,
+    busyRanges,
+  };
+}
+
 export function computeHalfHourAvailability(params: {
   dateStr: string;
   selectedServices: ServiceRecord[];
@@ -111,6 +150,7 @@ export function computeHalfHourAvailability(params: {
   appointments: AppointmentRow[];
   attendanceSettings: AttendanceSettings;
   forcedSpecialistId?: string;
+  selectedSpecialistIds?: Array<string | undefined>;
 }): ComputedSlot[] {
   const {
     dateStr,
@@ -121,6 +161,7 @@ export function computeHalfHourAvailability(params: {
     appointments,
     attendanceSettings,
     forcedSpecialistId,
+    selectedSpecialistIds,
   } = params;
 
   const shift = getShiftForDate(attendanceSettings, dateStr);
@@ -170,11 +211,16 @@ export function computeHalfHourAvailability(params: {
     const plans: SlotServicePlan[] = [];
     let bottleneck: string | undefined;
 
-    for (const srv of servicesToPlan) {
+    for (let srvIdx = 0; srvIdx < servicesToPlan.length; srvIdx++) {
+      const srv = servicesToPlan[srvIdx];
       const srvEndMin = cursorMin + srv.duration_minutes;
-      let candidates = getEligibleSpecialists(srv, specialists, skills);
-      if (forcedSpecialistId) {
-        candidates = candidates.filter((c) => c.id === forcedSpecialistId);
+      const explicitSpecId = forcedSpecialistId || selectedSpecialistIds?.[srvIdx];
+
+      let candidates: SpecialistRecord[];
+      if (explicitSpecId) {
+        candidates = specialists.filter((s) => s.is_active === 1 && s.id === explicitSpecId);
+      } else {
+        candidates = getEligibleSpecialists(srv, specialists, skills);
       }
 
       const freeCandidate = candidates.find((cand) => {
@@ -186,7 +232,15 @@ export function computeHalfHourAvailability(params: {
       });
 
       if (!freeCandidate) {
-        bottleneck = `Sin disponibilidad para ${srv.name}`;
+        if (explicitSpecId && candidates[0]) {
+          const spName = candidates[0].full_name.split(" ")[0];
+          const isBlocked = isSpecialistBlockedOnDate(explicitSpecId, dateStr, blocks);
+          bottleneck = isBlocked
+            ? `${spName} está bloqueada en esta fecha`
+            : `${spName} ocupada en ${minutesToTime(cursorMin)}–${minutesToTime(srvEndMin)}`;
+        } else {
+          bottleneck = `Sin disponibilidad para ${srv.name}`;
+        }
         break;
       }
 

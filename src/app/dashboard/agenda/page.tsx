@@ -21,7 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { ToastBanner } from "@/components/ToastBanner";
-import { computeHalfHourAvailability } from "@/lib/availability";
+import { computeHalfHourAvailability, getSpecialistOccupancySummary } from "@/lib/availability";
 import { formatSoles, solesToCents } from "@/lib/finance-math";
 import { getLimaNow } from "@/lib/lima-time";
 import { ThermalTicketModal, type TicketPayload } from "@/components/ThermalTicketModal";
@@ -61,6 +61,9 @@ export default function AgendaPage() {
 
   // Modal Nueva Cita
   const [showNewModal, setShowNewModal] = useState(false);
+  const [modalDate, setModalDate] = useState(() => getLimaNow().dateStr);
+  const [modalAppointments, setModalAppointments] = useState<AppointmentRow[]>([]);
+  const [modalDateLoading, setModalDateLoading] = useState(false);
   const [modality, setModality] = useState<AppointmentModality>("cita_whatsapp");
   const [clientDni, setClientDni] = useState("");
   const [dniLoading, setDniLoading] = useState(false);
@@ -72,11 +75,11 @@ export default function AgendaPage() {
   const [singleSpecialistId, setSingleSpecialistId] = useState("");
   const [draftItems, setDraftItems] = useState<Array<{ serviceId: string; specialistId: string }>>([]);
   const [selectedSlotTime, setSelectedSlotTime] = useState("");
-  const [initialPaySoles, setInitialPaySoles] = useState("10");
+  const [paymentType, setPaymentType] = useState<"adelantado" | "completo">("adelantado");
+  const [initialPaySoles, setInitialPaySoles] = useState("");
   const [initialMethod, setInitialMethod] = useState<PaymentMethod>("yape");
-  const [mixCash, setMixCash] = useState("0");
-  const [mixYape, setMixYape] = useState("0");
-  const [mixCard, setMixCard] = useState("0");
+  const [mixCash, setMixCash] = useState("");
+  const [mixYape, setMixYape] = useState("");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -84,9 +87,8 @@ export default function AgendaPage() {
   const [payingAppt, setPayingAppt] = useState<AppointmentRow | null>(null);
   const [payAmountSoles, setPayAmountSoles] = useState("");
   const [payMethod, setPayMethod] = useState<PaymentMethod>("efectivo");
-  const [payMixCash, setPayMixCash] = useState("0");
-  const [payMixYape, setPayMixYape] = useState("0");
-  const [payMixCard, setPayMixCard] = useState("0");
+  const [payMixCash, setPayMixCash] = useState("");
+  const [payMixYape, setPayMixYape] = useState("");
 
   // Modal Solicitud Eliminación / Extorno
   const [delTarget, setDelTarget] = useState<{
@@ -119,9 +121,6 @@ export default function AgendaPage() {
         setSpecialists(cat.specialists || []);
         setSkills(cat.skills || []);
         setBlocks(cat.blocks || []);
-        if (cat.salonConfig) {
-          setInitialPaySoles(((cat.salonConfig.reference_advance_cents || 1000) / 100).toFixed(0));
-        }
       }
       if (apptRes.ok) {
         const ap = (await apptRes.json()) as { appointments: AppointmentRow[] };
@@ -136,6 +135,37 @@ export default function AgendaPage() {
     loadAll(selectedDate);
   }, [selectedDate, loadAll]);
 
+  // Sincronizar fecha del modal al abrir y recargar disponibilidad si cambia la fecha dentro del modal
+  useEffect(() => {
+    if (!showNewModal) return;
+    setModalDate(selectedDate);
+    setModalAppointments(appointments);
+  }, [showNewModal, selectedDate, appointments]);
+
+  useEffect(() => {
+    if (!showNewModal) return;
+    if (modalDate === selectedDate) {
+      setModalAppointments(appointments);
+      return;
+    }
+    let active = true;
+    setModalDateLoading(true);
+    setSelectedSlotTime("");
+    fetch(`/api/appointments?date=${modalDate}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: any) => {
+        if (active && d?.appointments) {
+          setModalAppointments(d.appointments);
+        }
+      })
+      .finally(() => {
+        if (active) setModalDateLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [modalDate, showNewModal, selectedDate, appointments]);
+
   const selectedServiceObjects = useMemo(() => {
     const map = new Map(services.map((s) => [s.id, s]));
     return draftItems
@@ -146,33 +176,67 @@ export default function AgendaPage() {
   const availableSlots = useMemo(() => {
     if (!attSettings) return [];
     return computeHalfHourAvailability({
-      dateStr: selectedDate,
+      dateStr: modalDate,
       selectedServices: selectedServiceObjects,
       specialists,
       skills,
       blocks,
-      appointments,
+      appointments: modalAppointments,
       attendanceSettings: attSettings,
-      forcedSpecialistId: assignmentMode === "unico" && singleSpecialistId ? singleSpecialistId : undefined,
+      forcedSpecialistId:
+        assignmentMode === "unico" && singleSpecialistId ? singleSpecialistId : undefined,
+      selectedSpecialistIds:
+        assignmentMode === "multi" ? draftItems.map((d) => d.specialistId || undefined) : undefined,
     });
   }, [
     attSettings,
-    selectedDate,
+    modalDate,
     selectedServiceObjects,
     specialists,
     skills,
     blocks,
-    appointments,
+    modalAppointments,
     assignmentMode,
     singleSpecialistId,
+    draftItems,
   ]);
+
+  const selectedSlotObject = useMemo(
+    () => availableSlots.find((s) => s.time === selectedSlotTime) || null,
+    [availableSlots, selectedSlotTime]
+  );
+
+  // Resumen visible de ocupación de especialistas en la fecha del modal
+  const relevantSpecialistsOccupancy = useMemo(() => {
+    const targetIds = new Set<string>();
+    if (assignmentMode === "unico" && singleSpecialistId) {
+      targetIds.add(singleSpecialistId);
+    } else if (draftItems.length > 0) {
+      for (const d of draftItems) {
+        if (d.specialistId) targetIds.add(d.specialistId);
+      }
+    }
+    const list =
+      targetIds.size > 0
+        ? specialists.filter((s) => targetIds.has(s.id))
+        : specialists.filter((s) => s.is_active === 1);
+
+    return list.map((sp) => ({
+      specialist: sp,
+      ...getSpecialistOccupancySummary(sp.id, modalDate, modalAppointments, blocks),
+    }));
+  }, [assignmentMode, singleSpecialistId, draftItems, specialists, modalDate, modalAppointments, blocks]);
 
   const draftTotalCents = useMemo(
     () => selectedServiceObjects.reduce((acc, s) => acc + s.price_cents, 0),
     [selectedServiceObjects]
   );
 
-  const initPayCents = solesToCents(initialPaySoles);
+  const refAdvanceSoles = Math.max(1, Math.round((salonConfig?.reference_advance_cents || 1000) / 100));
+
+  const initPayCents =
+    paymentType === "completo" ? draftTotalCents : solesToCents(initialPaySoles || "0");
+  const pendingBalanceCents = Math.max(0, draftTotalCents - initPayCents);
 
   const handleAddDraftService = (serviceId: string) => {
     const srv = services.find((s) => s.id === serviceId);
@@ -252,23 +316,54 @@ export default function AgendaPage() {
   const handleCreateAppointment = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
+    const cleanDni = clientDni.replace(/\D/g, "");
+    const cleanPhone = clientPhone.replace(/\D/g, "");
     const fullClientName = `${clientFirstName.trim()} ${clientLastName.trim()}`.trim();
+
+    if (cleanDni.length > 0 && cleanDni.length !== 8) {
+      setFeedback({ type: "err", text: "Si ingresas DNI, debe tener exactamente 8 dígitos." });
+      return;
+    }
     if (!clientFirstName.trim() || !clientLastName.trim()) {
       setFeedback({ type: "err", text: "Ingresa los Nombres y Apellidos de la clienta." });
       return;
     }
-    if (!clientPhone.trim()) {
-      setFeedback({ type: "err", text: "El celular de la clienta es obligatorio." });
-      return;
-    }
-    if (!selectedSlotTime) {
-      setFeedback({ type: "err", text: "Selecciona un bloque horario de 30 min disponible." });
+    if (!/^\d{9}$/.test(cleanPhone)) {
+      setFeedback({ type: "err", text: "El celular debe tener exactamente 9 dígitos numéricos." });
       return;
     }
     if (draftItems.length === 0) {
       setFeedback({ type: "err", text: "Agrega al menos un servicio." });
       return;
     }
+    if (!selectedSlotTime) {
+      setFeedback({ type: "err", text: "Selecciona un bloque horario de 30 min disponible." });
+      return;
+    }
+    if (initPayCents <= 0) {
+      setFeedback({
+        type: "err",
+        text: "Para confirmar una reserva es obligatorio registrar un pago (Adelantado o Completo).",
+      });
+      return;
+    }
+    if (initPayCents > draftTotalCents) {
+      setFeedback({
+        type: "err",
+        text: `El pago no puede superar el total de la cita (${formatSoles(draftTotalCents)}).`,
+      });
+      return;
+    }
+    const cashCents = solesToCents(mixCash || "0");
+    const yapeCents = solesToCents(mixYape || "0");
+    if (initialMethod === "mixto" && cashCents + yapeCents !== initPayCents) {
+      setFeedback({
+        type: "err",
+        text: `En pago Mixto, Efectivo + Yape debe sumar exactamente ${formatSoles(initPayCents)}.`,
+      });
+      return;
+    }
+
     setSubmitting(true);
     try {
       const servicesPayload = draftItems.map((d) => ({
@@ -283,25 +378,21 @@ export default function AgendaPage() {
         },
         body: JSON.stringify({
           modality,
-          clientDni: clientDni.trim() || undefined,
+          clientDni: cleanDni || undefined,
           clientFirstName: clientFirstName.trim(),
           clientLastName: clientLastName.trim(),
           clientName: fullClientName,
-          clientPhone: clientPhone.trim(),
-          appointmentDate: selectedDate,
+          clientPhone: cleanPhone,
+          appointmentDate: modalDate,
           startTime: selectedSlotTime,
           notes,
           services: servicesPayload,
-          initialPayment:
-            initPayCents > 0
-              ? {
-                  amountCents: initPayCents,
-                  method: initialMethod,
-                  cashCents: solesToCents(mixCash),
-                  yapeCents: solesToCents(mixYape),
-                  cardCents: solesToCents(mixCard),
-                }
-              : undefined,
+          initialPayment: {
+            amountCents: initPayCents,
+            method: initialMethod,
+            cashCents: initialMethod === "mixto" ? cashCents : 0,
+            yapeCents: initialMethod === "mixto" ? yapeCents : 0,
+          },
         }),
       });
       const data = (await res.json()) as { error?: string };
@@ -317,9 +408,17 @@ export default function AgendaPage() {
       setClientPhone("");
       setDraftItems([]);
       setSelectedSlotTime("");
+      setPaymentType("adelantado");
+      setInitialPaySoles("");
+      setMixCash("");
+      setMixYape("");
       setNotes("");
-      setFeedback({ type: "ok", text: "Cita registrada exitosamente." });
-      loadAll(selectedDate);
+      setFeedback({ type: "ok", text: `Cita confirmada para el ${modalDate}.` });
+      if (modalDate !== selectedDate) {
+        setSelectedDate(modalDate);
+      } else {
+        loadAll(selectedDate);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -341,9 +440,8 @@ export default function AgendaPage() {
           action: "pay",
           amountCents: baseCents,
           method: payMethod,
-          cashCents: solesToCents(payMixCash),
-          yapeCents: solesToCents(payMixYape),
-          cardCents: solesToCents(payMixCard),
+          cashCents: solesToCents(payMixCash || "0"),
+          yapeCents: solesToCents(payMixYape || "0"),
         }),
       });
       const data = (await res.json()) as { error?: string };
@@ -1052,18 +1150,35 @@ export default function AgendaPage() {
             onSubmit={handleCreateAppointment}
             className="bg-card border border-line rounded-3xl max-w-3xl w-full p-5 sm:p-6 space-y-5 my-4 shadow-soft"
           >
-            <div className="flex items-center justify-between border-b border-line pb-3">
-              <h2 className="font-display text-2xl font-normal text-ink flex items-center gap-2">
-                <UserPlus className="w-5 h-5 text-plum" />
-                Registrar Nueva Cita ({selectedDate})
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowNewModal(false)}
-                className="p-1.5 rounded-full bg-line text-sub hover:text-ink cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+              <div>
+                <h2 className="font-display text-2xl font-normal text-ink flex items-center gap-2">
+                  <UserPlus className="w-5 h-5 text-plum" />
+                  Registrar Nueva Cita
+                </h2>
+                <p className="text-[11px] text-sub">
+                  Elige la fecha, verifica ocupación real y confirma con pago adelantado o completo
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 bg-paper border border-[#c9b496] rounded-xl px-2.5 py-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-plum" />
+                  <input
+                    type="date"
+                    value={modalDate}
+                    min={getLimaNow().dateStr}
+                    onChange={(e) => setModalDate(e.target.value)}
+                    className="bg-transparent text-xs font-medium text-ink outline-none"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowNewModal(false)}
+                  className="p-1.5 rounded-full bg-line text-sub hover:text-ink cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             {/* Fila 1: Consulta DNI (Opcional, primero) + Modalidad */}
@@ -1151,14 +1266,26 @@ export default function AgendaPage() {
                 />
               </div>
               <div>
-                <label className="text-xs text-sub block mb-1">Celular *</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs text-sub">Celular (9 dígitos) *</label>
+                  <span
+                    className={`text-[10px] font-mono ${
+                      clientPhone.length === 9 ? "text-emerald-700 font-semibold" : "text-sub"
+                    }`}
+                  >
+                    {clientPhone.length}/9
+                  </span>
+                </div>
                 <input
                   type="tel"
+                  inputMode="numeric"
+                  maxLength={9}
+                  pattern="[0-9]{9}"
                   required
                   value={clientPhone}
-                  onChange={(e) => setClientPhone(e.target.value)}
-                  placeholder="999888777"
-                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                  onChange={(e) => setClientPhone(e.target.value.replace(/\D/g, "").slice(0, 9))}
+                  placeholder="Ej. 987654321"
+                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink font-mono tracking-wider"
                 />
               </div>
             </div>
@@ -1271,11 +1398,52 @@ export default function AgendaPage() {
               })}
             </div>
 
-            {/* Bloques de 30 minutos */}
-            <div className="space-y-2">
-              <label className="text-xs font-medium text-ink block">
-                Horario Disponible (Bloques 30 min · America/Lima)
-              </label>
+            {/* Ocupación de Especialistas + Bloques de 30 minutos */}
+            <div className="space-y-3">
+              {/* Estado de ocupación visible en la fecha elegida */}
+              <div className="rounded-xl bg-[#faf5ee] border border-[#e3d5c3] p-3 space-y-2">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold uppercase tracking-[0.14em] text-plum">
+                    Disponibilidad real el {modalDate}
+                  </span>
+                  {modalDateLoading && (
+                    <span className="text-sub animate-pulse">Actualizando horarios...</span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {relevantSpecialistsOccupancy.map(({ specialist, blockedReason, busyRanges }) => (
+                    <div
+                      key={specialist.id}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] border ${
+                        blockedReason
+                          ? "bg-rose-50 border-rose-200 text-rose-800"
+                          : busyRanges.length > 0
+                            ? "bg-amber-50/80 border-amber-200 text-amber-900"
+                            : "bg-emerald-50/80 border-emerald-200 text-emerald-800"
+                      }`}
+                    >
+                      <strong>{specialist.full_name.split(" ")[0]}:</strong>{" "}
+                      {blockedReason
+                        ? `Bloqueada (${blockedReason})`
+                        : busyRanges.length === 0
+                          ? "Libre todo el día"
+                          : `Ocupada ${busyRanges.map((r) => `${r.start}–${r.end}`).join(", ")}`}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-medium text-ink">
+                  Horario Disponible (Bloques 30 min · America/Lima)
+                </label>
+                {selectedSlotObject?.overallEndTime && (
+                  <span className="text-[11px] font-medium text-plum">
+                    {selectedSlotTime} → {selectedSlotObject.overallEndTime}
+                  </span>
+                )}
+              </div>
+
               <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-44 overflow-y-auto p-1">
                 {availableSlots.map((slot) => (
                   <button
@@ -1286,7 +1454,7 @@ export default function AgendaPage() {
                     title={slot.reason || `Disponible hasta ${slot.overallEndTime}`}
                     className={`py-2 px-1 rounded-xl text-xs font-medium transition ${
                       selectedSlotTime === slot.time
-                        ? "bg-plum text-paper font-medium"
+                        ? "bg-plum text-paper font-semibold shadow-xs"
                         : slot.isSelectable
                           ? "bg-paper border border-line text-ink hover:border-plum/60 cursor-pointer"
                           : "bg-paper/40 border border-card text-faint line-through cursor-not-allowed"
@@ -1296,46 +1464,156 @@ export default function AgendaPage() {
                   </button>
                 ))}
               </div>
+
+              {/* Itinerario encadenado en vivo */}
+              {selectedSlotObject?.plans && selectedSlotObject.plans.length > 0 && (
+                <div className="rounded-xl bg-emerald-50/60 border border-emerald-200 p-2.5 text-[11px] text-emerald-900 space-y-1">
+                  <div className="font-semibold uppercase tracking-wider text-[10px] text-emerald-800">
+                    Itinerario confirmado de la cita
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedSlotObject.plans.map((p, i) => (
+                      <span
+                        key={`${p.serviceId}-${i}`}
+                        className="px-2 py-0.5 rounded-md bg-white/80 border border-emerald-200 font-medium"
+                      >
+                        {p.startTime}–{p.endTime} · {p.serviceName} ({p.specialistName.split(" ")[0]})
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* Adelanto y Método de Pago */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-paper border border-line rounded-2xl p-4">
-              <div>
-                <label className="text-xs text-sub block mb-1">
-                  Total Cita: <strong className="text-ink">{formatSoles(draftTotalCents)}</strong>
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="1" inputMode="numeric"
-                  value={initialPaySoles}
-                  onChange={(e) => setInitialPaySoles(e.target.value)}
-                  placeholder="Adelanto (ej. 10)"
-                  className="w-full px-3 py-2 rounded-xl bg-card border border-line text-xs text-ink"
-                />
+            {/* Modalidad de Pago Obligatoria: Pago Adelantado vs Pago Completo */}
+            <div className="space-y-3.5 bg-paper border border-[#d8c7b0] rounded-2xl p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
+                <div className="text-xs font-semibold text-ink">
+                  Modalidad de Pago (Obligatorio para reservar)
+                </div>
+                <div className="text-xs text-sub">
+                  Total cita: <strong className="text-ink text-sm">{formatSoles(draftTotalCents)}</strong>
+                </div>
               </div>
 
-              <div>
-                <label className="text-xs text-sub block mb-1">Método de Pago</label>
-                <select
-                  value={initialMethod}
-                  onChange={(e) => setInitialMethod(e.target.value as PaymentMethod)}
-                  className="w-full px-3 py-2 rounded-xl bg-card border border-line text-xs text-ink"
+              {/* Selector 2 modalidades: Adelantado vs Completo */}
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaymentType("adelantado");
+                    setMixCash("");
+                    setMixYape("");
+                  }}
+                  className={`py-2.5 px-3 rounded-xl font-semibold border transition cursor-pointer ${
+                    paymentType === "adelantado"
+                      ? "bg-plum text-paper border-plum shadow-soft"
+                      : "bg-card text-body border-line hover:border-plum/50"
+                  }`}
                 >
-                  <option value="efectivo">Efectivo</option>
-                  <option value="yape">Yape</option>
-                  <option value="mixto">Mixto (Efectivo + Yape)</option>
-                </select>
+                  Pago Adelantado
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaymentType("completo");
+                    setMixCash("");
+                    setMixYape("");
+                  }}
+                  className={`py-2.5 px-3 rounded-xl font-semibold border transition cursor-pointer ${
+                    paymentType === "completo"
+                      ? "bg-[#15803d] text-white border-[#15803d] shadow-soft"
+                      : "bg-card text-body border-line hover:border-emerald-400"
+                  }`}
+                >
+                  Pago Completo ({formatSoles(draftTotalCents)})
+                </button>
               </div>
 
-              <div className="text-xs flex flex-col justify-center">
-                <div className="text-body">
-                  Total a cobrar ahora: <strong>{formatSoles(initPayCents)}</strong>
+              {paymentType === "adelantado" && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                  <div>
+                    <label className="text-xs text-sub block mb-1">
+                      Monto de adelanto (S/ enteros) *
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      inputMode="numeric"
+                      required
+                      value={initialPaySoles}
+                      onChange={(e) => {
+                        setInitialPaySoles(e.target.value);
+                        setMixCash("");
+                        setMixYape("");
+                      }}
+                      placeholder={`Ej. ${refAdvanceSoles}`}
+                      className="w-full px-3 py-2 rounded-xl bg-card border border-line text-xs text-ink font-semibold"
+                    />
+                  </div>
+                  <div className="rounded-xl bg-card border border-line px-3 py-2 text-xs space-y-0.5">
+                    <div className="flex justify-between">
+                      <span className="text-sub">Cobra ahora:</span>
+                      <strong className="text-[#15803d]">{formatSoles(initPayCents)}</strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-sub">Saldo en salón:</span>
+                      <strong className="text-plum">{formatSoles(pendingBalanceCents)}</strong>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 3 Botones de Método de Pago con Efecto Cristal / Espejo */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-medium text-sub block">
+                  Medio de pago ({paymentType === "completo" ? "Pago Completo" : "Adelanto"})
+                </label>
+                <div className="grid grid-cols-3 gap-2.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setInitialMethod("efectivo")}
+                    className={`relative overflow-hidden py-2.5 px-3 rounded-xl font-semibold transition-all cursor-pointer backdrop-blur-sm ${
+                      initialMethod === "efectivo"
+                        ? "bg-gradient-to-b from-[#22a055] via-[#15803d] to-[#116530] text-white border border-emerald-300/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.55),0_8px_18px_-6px_rgba(21,128,61,0.55)] scale-[1.01]"
+                        : "bg-gradient-to-b from-[#f4fcf6] to-[#e4f6ea] text-[#14532d] border border-[#a9d7ba] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] hover:border-[#15803d]"
+                    }`}
+                  >
+                    <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+                    <span className="relative z-10">Efectivo</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setInitialMethod("yape")}
+                    className={`relative overflow-hidden py-2.5 px-3 rounded-xl font-semibold transition-all cursor-pointer backdrop-blur-sm ${
+                      initialMethod === "yape"
+                        ? "bg-gradient-to-b from-[#9434a8] via-[#742284] to-[#571763] text-white border border-purple-300/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.55),0_8px_18px_-6px_rgba(116,34,132,0.58)] scale-[1.01]"
+                        : "bg-gradient-to-b from-[#faf5fd] to-[#f0e3f7] text-[#5b1a68] border border-[#cfaee6] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] hover:border-[#742284]"
+                    }`}
+                  >
+                    <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+                    <span className="relative z-10">Yape</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setInitialMethod("mixto")}
+                    className={`relative overflow-hidden py-2.5 px-3 rounded-xl font-semibold transition-all cursor-pointer backdrop-blur-sm ${
+                      initialMethod === "mixto"
+                        ? "bg-gradient-to-r from-[#15803d] via-[#455161] to-[#742284] text-white border border-white/60 shadow-[inset_0_1px_1px_rgba(255,255,255,0.5),0_8px_18px_-6px_rgba(75,46,82,0.55)] scale-[1.01]"
+                        : "bg-gradient-to-r from-[#eefaf2] via-[#f8f5fb] to-[#f4e8fa] text-ink border border-[#cbb8d4] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] hover:border-plum"
+                    }`}
+                  >
+                    <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+                    <span className="relative z-10">Mixto</span>
+                  </button>
                 </div>
               </div>
 
               {initialMethod === "mixto" && (
-                <div className="sm:col-span-3 grid grid-cols-2 gap-2 pt-2 border-t border-line">
+                <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-line">
                   <div>
                     <label className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#15803d] block mb-1">
                       Efectivo (S/)
@@ -1351,9 +1629,9 @@ export default function AgendaPage() {
                         setMixCash(val);
                         const totalSoles = Math.round(initPayCents / 100);
                         const cashNum = Math.max(0, Math.round(Number(val) || 0));
-                        setMixYape(String(Math.max(0, totalSoles - cashNum)));
+                        setMixYape(val === "" ? "" : String(Math.max(0, totalSoles - cashNum)));
                       }}
-                      placeholder="Efectivo S/"
+                      placeholder="Ej. 30"
                       className="w-full px-3 py-1.5 rounded-lg bg-[#f4fcf6] border border-[#a9d7ba] text-xs text-[#14532d] font-medium"
                     />
                   </div>
@@ -1372,9 +1650,9 @@ export default function AgendaPage() {
                         setMixYape(val);
                         const totalSoles = Math.round(initPayCents / 100);
                         const yapeNum = Math.max(0, Math.round(Number(val) || 0));
-                        setMixCash(String(Math.max(0, totalSoles - yapeNum)));
+                        setMixCash(val === "" ? "" : String(Math.max(0, totalSoles - yapeNum)));
                       }}
-                      placeholder="Yape S/"
+                      placeholder="Ej. 20"
                       className="w-full px-3 py-1.5 rounded-lg bg-[#faf5fd] border border-[#cfaee6] text-xs text-[#5b1a68] font-medium"
                     />
                   </div>

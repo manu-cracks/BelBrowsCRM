@@ -52,10 +52,10 @@ export default function PosPage() {
   const [categoryFilter, setCategoryFilter] = useState<string>("todos");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [clientName, setClientName] = useState("Clienta Mostrador");
-  const [discountSoles, setDiscountSoles] = useState("0");
+  const [discountSoles, setDiscountSoles] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("efectivo");
-  const [mixCash, setMixCash] = useState("0");
-  const [mixYape, setMixYape] = useState("0");
+  const [mixCash, setMixCash] = useState("");
+  const [mixYape, setMixYape] = useState("");
   const [ticketModal, setTicketModal] = useState<TicketPayload | null>(null);
 
   // Modales Inventario
@@ -75,10 +75,10 @@ export default function PosPage() {
   const [newProdBarcode, setNewProdBarcode] = useState("");
   const [newProdCategory, setNewProdCategory] = useState("Pestañas");
   const [newProdUseType, setNewProdUseType] = useState<ProductUseType>("venta");
-  const [newProdPrice, setNewProdPrice] = useState("0");
-  const [newProdComm, setNewProdComm] = useState("0");
-  const [newProdStock, setNewProdStock] = useState("0");
-  const [newProdMinStock, setNewProdMinStock] = useState("2");
+  const [newProdPrice, setNewProdPrice] = useState("");
+  const [newProdComm, setNewProdComm] = useState("");
+  const [newProdStock, setNewProdStock] = useState("");
+  const [newProdMinStock, setNewProdMinStock] = useState("");
 
   const bufferRef = useRef("");
   const lastKeyRef = useRef(0);

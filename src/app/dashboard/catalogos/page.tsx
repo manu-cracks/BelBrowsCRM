@@ -43,10 +43,10 @@ export default function CatalogosPage() {
   const [srvCatId, setSrvCatId] = useState("cat-pestanas");
   const [srvSubId, setSrvSubId] = useState("");
   const [srvName, setSrvName] = useState("");
-  const [srvPrice, setSrvPrice] = useState("50");
-  const [srvDuration, setSrvDuration] = useState("60");
+  const [srvPrice, setSrvPrice] = useState("");
+  const [srvDuration, setSrvDuration] = useState("");
   const [srvCommType, setSrvCommType] = useState<"percent" | "fixed">("percent");
-  const [srvCommVal, setSrvCommVal] = useState("35");
+  const [srvCommVal, setSrvCommVal] = useState("");
 
   // Filtros de servicios
   const [srvSearch, setSrvSearch] = useState("");
@@ -174,10 +174,10 @@ export default function CatalogosPage() {
   const cancelEditService = () => {
     setEditingServiceId(null);
     setSrvName("");
-    setSrvPrice("50");
-    setSrvDuration("60");
+    setSrvPrice("");
+    setSrvDuration("");
     setSrvCommType("percent");
-    setSrvCommVal("35");
+    setSrvCommVal("");
   };
 
   const filteredServices = useMemo(() => {
@@ -746,11 +746,14 @@ export default function CatalogosPage() {
                 <div>
                   <label className="text-[11px] text-sub block mb-1">Celular (opcional)</label>
                   <input
-                    type="text"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={9}
+                    pattern="[0-9]{9}"
                     value={espPhone}
-                    onChange={(e) => setEspPhone(e.target.value)}
-                    placeholder="999 000 000"
-                    className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                    onChange={(e) => setEspPhone(e.target.value.replace(/\D/g, "").slice(0, 9))}
+                    placeholder="Ej. 987654321"
+                    className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink font-mono"
                   />
                 </div>
               </div>
