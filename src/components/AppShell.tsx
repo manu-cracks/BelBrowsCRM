@@ -379,8 +379,8 @@ export function AppShell({
         {renderSidebarCard()}
       </aside>
 
-      {/* Main Content */}
-      <main className="relative z-10 flex-1 lg:pl-[292px] min-w-0">
+      {/* Main Content (sin z-index fijo para no atrapar modales z-50 debajo del sidebar) */}
+      <main className="relative flex-1 lg:pl-[292px] min-w-0">
         <div className="max-w-7xl mx-auto px-4 pt-5 pb-24 sm:px-6 lg:px-10 lg:py-10">{children}</div>
       </main>
 
@@ -390,13 +390,19 @@ export function AppShell({
         className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-card/95 backdrop-blur-md border-t border-line px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-float"
       >
         <div className="grid grid-cols-5 gap-1 max-w-md mx-auto">
-          {(
-            [
-              { href: "/dashboard", label: "Inicio", icon: LayoutDashboard },
-              { href: "/dashboard/agenda", label: "Agenda", icon: CalendarClock },
-              { href: "/dashboard/crm", label: "CRM", icon: MessageCircle },
-              { href: "/dashboard/pos", label: "POS", icon: ShoppingBag },
-            ] as const
+          {(user.role === "admin"
+            ? ([
+                { href: "/dashboard", label: "Inicio", icon: LayoutDashboard },
+                { href: "/dashboard/agenda", label: "Agenda", icon: CalendarClock },
+                { href: "/dashboard/crm", label: "CRM", icon: MessageCircle },
+                { href: "/dashboard/pos", label: "POS", icon: ShoppingBag },
+              ] as const)
+            : ([
+                { href: "/dashboard/agenda", label: "Agenda", icon: CalendarClock },
+                { href: "/dashboard/crm", label: "CRM", icon: MessageCircle },
+                { href: "/dashboard/pos", label: "POS", icon: ShoppingBag },
+                { href: "/dashboard/caja", label: "Caja", icon: Wallet },
+              ] as const)
           ).map((item) => {
             const Icon = item.icon;
             const active =

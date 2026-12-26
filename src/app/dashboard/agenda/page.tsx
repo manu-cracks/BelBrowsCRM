@@ -1145,7 +1145,7 @@ export default function AgendaPage() {
 
       {/* Modal Nueva Cita — Rediseño 2 Columnas (Desktop) + 100% Responsivo (Móvil) */}
       {showNewModal && (
-        <div className="fixed inset-0 z-50 bg-ink/45 backdrop-blur-sm flex items-start sm:items-center justify-center p-2.5 sm:p-5 overflow-y-auto">
+        <div className="fixed inset-0 z-[60] bg-ink/45 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-6 lg:pl-[316px] lg:pr-8 overflow-y-auto">
           <div className="p-[4px] rounded-[26px] bg-[#fffdfb]/95 border border-[#c9b496] shadow-2xl max-w-5xl w-full my-auto">
             <form
               onSubmit={handleCreateAppointment}
