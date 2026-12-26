@@ -21,7 +21,12 @@ import {
   X,
 } from "lucide-react";
 import { ToastBanner } from "@/components/ToastBanner";
-import { computeHalfHourAvailability, getSpecialistOccupancySummary } from "@/lib/availability";
+import {
+  computeHalfHourAvailability,
+  getEligibleSpecialists,
+  getSpecialistOccupancySummary,
+  isSpecialistBlockedOnDate,
+} from "@/lib/availability";
 import { formatSoles, solesToCents } from "@/lib/finance-math";
 import { getLimaNow } from "@/lib/lima-time";
 import { ThermalTicketModal, type TicketPayload } from "@/components/ThermalTicketModal";
@@ -253,14 +258,12 @@ export default function AgendaPage() {
   const handleAddDraftService = (serviceId: string) => {
     const srv = services.find((s) => s.id === serviceId);
     if (!srv) return;
-    const defaultSpec =
-      srv.business_unit === "micropigmentacion"
-        ? specialists.find((sp) => sp.specialty.toLowerCase().includes("micropig"))?.id ||
-          specialists[0]?.id ||
-          ""
-        : specialists.find((sp) => !sp.specialty.toLowerCase().includes("micropig"))?.id ||
-          specialists[0]?.id ||
-          "";
+    const qualified = getEligibleSpecialists(srv, specialists, skills);
+    const firstAvailableQualified =
+      qualified.find((sp) => !isSpecialistBlockedOnDate(sp.id, modalDate, blocks)) ||
+      qualified[0] ||
+      specialists[0];
+    const defaultSpec = firstAvailableQualified?.id || "";
     setDraftItems((prev) => [
       ...prev,
       {
@@ -1357,20 +1360,49 @@ export default function AgendaPage() {
                       </div>
                     </div>
 
-                    {assignmentMode === "unico" && (
-                      <select
-                        value={singleSpecialistId}
-                        onChange={(e) => setSingleSpecialistId(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl bg-card border border-line text-xs text-ink"
-                      >
-                        <option value="">-- Seleccionar especialista única --</option>
-                        {specialists.map((sp) => (
-                          <option key={sp.id} value={sp.id}>
-                            {sp.full_name} ({sp.specialty})
-                          </option>
-                        ))}
-                      </select>
-                    )}
+                    {assignmentMode === "unico" && (() => {
+                      const activeSpecs = specialists.filter((sp) => sp.is_active === 1);
+                      const qualifiedForAll =
+                        selectedServiceObjects.length > 0
+                          ? activeSpecs.filter((sp) =>
+                              selectedServiceObjects.every((srv) =>
+                                getEligibleSpecialists(srv, activeSpecs, skills).some(
+                                  (q) => q.id === sp.id
+                                )
+                              )
+                            )
+                          : activeSpecs;
+                      const qualifiedIds = new Set(qualifiedForAll.map((q) => q.id));
+                      const otherSpecs = activeSpecs.filter((sp) => !qualifiedIds.has(sp.id));
+
+                      return (
+                        <select
+                          value={singleSpecialistId}
+                          onChange={(e) => setSingleSpecialistId(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl bg-card border border-line text-xs text-ink"
+                        >
+                          <option value="">-- Seleccionar especialista única --</option>
+                          {qualifiedForAll.length > 0 && (
+                            <optgroup label="★ Especialistas calificadas">
+                              {qualifiedForAll.map((sp) => (
+                                <option key={sp.id} value={sp.id}>
+                                  {sp.full_name} ({sp.specialty})
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                          {otherSpecs.length > 0 && (
+                            <optgroup label="Otras especialistas (suplencia)">
+                              {otherSpecs.map((sp) => (
+                                <option key={sp.id} value={sp.id}>
+                                  {sp.full_name} ({sp.specialty})
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                        </select>
+                      );
+                    })()}
 
                     <select
                       value=""
@@ -1392,6 +1424,17 @@ export default function AgendaPage() {
                       <div className="space-y-1.5">
                         {draftItems.map((item, idx) => {
                           const srv = services.find((s) => s.id === item.serviceId);
+                          const activeSpecs = specialists.filter((sp) => sp.is_active === 1);
+                          const qualified = srv
+                            ? getEligibleSpecialists(srv, activeSpecs, skills)
+                            : activeSpecs;
+                          const qualifiedIds = new Set(qualified.map((q) => q.id));
+                          const others = activeSpecs.filter((sp) => !qualifiedIds.has(sp.id));
+                          const isSub =
+                            assignmentMode === "multi" &&
+                            Boolean(item.specialistId) &&
+                            !qualifiedIds.has(item.specialistId);
+
                           return (
                             <div
                               key={`${item.serviceId}-${idx}`}
@@ -1402,6 +1445,11 @@ export default function AgendaPage() {
                                 <span className="text-sub ml-2 whitespace-nowrap">
                                   {formatSoles(srv?.price_cents || 0)} · {srv?.duration_minutes}m
                                 </span>
+                                {isSub && (
+                                  <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-medium">
+                                    Suplencia
+                                  </span>
+                                )}
                               </div>
                               <div className="flex items-center gap-2 shrink-0">
                                 {assignmentMode === "multi" && (
@@ -1416,11 +1464,24 @@ export default function AgendaPage() {
                                     }
                                     className="px-2.5 py-1 rounded-lg bg-paper border border-line text-xs text-ink"
                                   >
-                                    {specialists.map((sp) => (
-                                      <option key={sp.id} value={sp.id}>
-                                        {sp.full_name}
-                                      </option>
-                                    ))}
+                                    {qualified.length > 0 && (
+                                      <optgroup label="★ Especialistas calificadas">
+                                        {qualified.map((sp) => (
+                                          <option key={sp.id} value={sp.id}>
+                                            {sp.full_name}
+                                          </option>
+                                        ))}
+                                      </optgroup>
+                                    )}
+                                    {others.length > 0 && (
+                                      <optgroup label="Otras (suplencia)">
+                                        {others.map((sp) => (
+                                          <option key={sp.id} value={sp.id}>
+                                            {sp.full_name} ({sp.specialty})
+                                          </option>
+                                        ))}
+                                      </optgroup>
+                                    )}
                                   </select>
                                 )}
                                 <button
