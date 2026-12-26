@@ -8,17 +8,21 @@ import {
   Boxes,
   CheckCircle2,
   Copy,
+  Download,
   Minus,
   PackagePlus,
+  Pencil,
   Plus,
   Printer,
   ShoppingBag,
   ShoppingCart,
   Smartphone,
+  Tag,
   Trash2,
   X,
 } from "lucide-react";
 import { formatSoles, solesToCents } from "@/lib/finance-math";
+import { renderProductBarcodeLabelDataUrl } from "@/lib/barcode-label";
 import { ToastBanner } from "@/components/ToastBanner";
 import { getLimaNow } from "@/lib/lima-time";
 import { ThermalTicketModal, type TicketPayload } from "@/components/ThermalTicketModal";
@@ -71,6 +75,7 @@ export default function PosPage() {
   const [stockNotes, setStockNotes] = useState("Ingreso por compra / reposición");
 
   const [showNewProd, setShowNewProd] = useState(false);
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [newProdName, setNewProdName] = useState("");
   const [newProdBarcode, setNewProdBarcode] = useState("");
   const [newProdCategory, setNewProdCategory] = useState("Pestañas");
@@ -79,6 +84,10 @@ export default function PosPage() {
   const [newProdComm, setNewProdComm] = useState("");
   const [newProdStock, setNewProdStock] = useState("");
   const [newProdMinStock, setNewProdMinStock] = useState("");
+
+  // Modal Etiqueta Térmica (Código de Barras Code 128)
+  const [labelProd, setLabelProd] = useState<ProductRecord | null>(null);
+  const [labelUrl, setLabelUrl] = useState("");
 
   const bufferRef = useRef("");
   const lastKeyRef = useRef(0);
@@ -299,6 +308,78 @@ export default function PosPage() {
     loadPos();
   };
 
+  useEffect(() => {
+    if (!labelProd) {
+      setLabelUrl("");
+      return;
+    }
+    let active = true;
+    const code = (labelProd.barcode || labelProd.id.slice(0, 12)).toUpperCase();
+    renderProductBarcodeLabelDataUrl({
+      name: labelProd.name,
+      barcode: code,
+      priceLabel:
+        labelProd.use_type === "consumo_interno"
+          ? "CABINA"
+          : formatSoles(labelProd.price_cents),
+      category: labelProd.category,
+    }).then((url) => {
+      if (active) setLabelUrl(url);
+    });
+    return () => {
+      active = false;
+    };
+  }, [labelProd]);
+
+  const openNewProductModal = () => {
+    setEditingProductId(null);
+    setNewProdName("");
+    setNewProdBarcode("");
+    setNewProdCategory("Pestañas");
+    setNewProdUseType("venta");
+    setNewProdPrice("");
+    setNewProdComm("");
+    setNewProdStock("");
+    setNewProdMinStock("");
+    setShowNewProd(true);
+  };
+
+  const openEditProductModal = (p: ProductRecord) => {
+    setEditingProductId(p.id);
+    setNewProdName(p.name);
+    setNewProdBarcode(p.barcode || "");
+    setNewProdCategory(p.category || "General");
+    setNewProdUseType(p.use_type);
+    setNewProdPrice(p.price_cents > 0 ? String(Math.round(p.price_cents / 100)) : "");
+    setNewProdComm(p.commission_cents > 0 ? String(Math.round(p.commission_cents / 100)) : "");
+    setNewProdStock(String(p.stock));
+    setNewProdMinStock(String(p.min_stock));
+    setShowNewProd(true);
+  };
+
+  const handleArchiveProduct = async (p: ProductRecord) => {
+    if (
+      !window.confirm(
+        `¿Eliminar/archivar "${p.name}" del catálogo activo? Las ventas y movimientos pasados se conservarán intactos.`
+      )
+    ) {
+      return;
+    }
+    const res = await fetch("/api/pos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "archive_product", productId: p.id }),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      setFeedback({ type: "err", text: data.error || "No se pudo eliminar el producto." });
+      return;
+    }
+    setCart((prev) => prev.filter((c) => c.product.id !== p.id));
+    setFeedback({ type: "ok", text: `"${p.name}" eliminado del catálogo activo.` });
+    loadPos();
+  };
+
   const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await fetch("/api/pos", {
@@ -306,25 +387,32 @@ export default function PosPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "upsert_product",
+        id: editingProductId || undefined,
         name: newProdName,
         barcode: newProdBarcode || null,
         category: newProdCategory,
         useType: newProdUseType,
-        priceCents: solesToCents(newProdPrice),
-        commissionCents: solesToCents(newProdComm),
-        stock: Number(newProdStock),
-        minStock: Number(newProdMinStock),
+        priceCents: solesToCents(newProdPrice || "0"),
+        commissionCents: solesToCents(newProdComm || "0"),
+        stock: Number(newProdStock || 0),
+        minStock: Number(newProdMinStock || 2),
       }),
     });
     const data = (await res.json()) as { error?: string };
     if (!res.ok) {
-      setFeedback({ type: "err", text: data.error || "Error creando producto." });
+      setFeedback({ type: "err", text: data.error || "Error guardando producto." });
       return;
     }
     setShowNewProd(false);
+    setEditingProductId(null);
     setNewProdName("");
     setNewProdBarcode("");
-    setFeedback({ type: "ok", text: "Producto registrado correctamente." });
+    setFeedback({
+      type: "ok",
+      text: editingProductId
+        ? "Producto actualizado correctamente."
+        : "Producto registrado correctamente.",
+    });
     loadPos();
   };
 
@@ -557,7 +645,7 @@ export default function PosPage() {
               {userRole === "admin" && (
                 <button
                   type="button"
-                  onClick={() => setShowNewProd(true)}
+                  onClick={openNewProductModal}
                   className="px-3.5 py-2 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs flex items-center gap-1 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
@@ -619,7 +707,7 @@ export default function PosPage() {
                     className="p-[3px] rounded-2xl bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft"
                   >
                     <div className="h-full rounded-[13px] border border-[#ddd0bc] bg-[#fffdfb]/95 p-4 flex flex-col justify-between gap-3">
-                      <div className="space-y-1">
+                      <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[10px] px-2 py-0.5 rounded bg-line text-body uppercase">
                             {p.use_type === "consumo_interno" ? "Consumo Interno" : p.category}
@@ -630,29 +718,77 @@ export default function PosPage() {
                             {stockLabel}
                           </span>
                         </div>
-                        <div className="font-medium text-sm text-ink">{p.name}</div>
-                        {p.barcode && (
-                          <div className="text-[11px] font-mono text-mute">EAN: {p.barcode}</div>
-                        )}
-                      </div>
-
-                      <div className="flex items-center justify-between pt-2 border-t border-[#e5dac9]">
-                        <div>
-                          <div className="text-sm font-semibold text-ink">
-                            {p.use_type === "consumo_interno" ? "Uso Cabina" : formatSoles(p.price_cents)}
-                          </div>
-                          {p.commission_cents > 0 && (
-                            <div className="text-[10px] text-sub">
-                              Comisión: {formatSoles(p.commission_cents)}/u
-                            </div>
+                        <div className="font-medium text-sm text-ink leading-snug">{p.name}</div>
+                        <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+                          <span className="font-mono text-mute">
+                            {p.barcode ? `EAN: ${p.barcode}` : "Sin código"}
+                          </span>
+                          {p.use_type !== "consumo_interno" && (
+                            <span className="text-sub tabular-nums">
+                              Valor stock: <strong className="text-ink">{formatSoles(p.stock * p.price_cents)}</strong>
+                            </span>
                           )}
                         </div>
+                      </div>
+
+                      <div className="space-y-2 pt-2 border-t border-[#e5dac9]">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <div className="text-sm font-semibold text-ink">
+                              {p.use_type === "consumo_interno" ? "Uso Cabina" : formatSoles(p.price_cents)}
+                            </div>
+                            {p.commission_cents > 0 && (
+                              <div className="text-[10px] text-sub">
+                                Comisión: {formatSoles(p.commission_cents)}/u
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setLabelProd(p)}
+                              title="Etiqueta térmica con código de barras"
+                              className="p-1.5 rounded-lg bg-paper border border-line text-sub hover:text-plum hover:border-plum cursor-pointer"
+                            >
+                              <Tag className="w-3.5 h-3.5" />
+                            </button>
+                            {userRole === "admin" && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => setStockProd(p)}
+                                  title="Ingresar stock"
+                                  className="px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+                                >
+                                  +Stock
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditProductModal(p)}
+                                  title="Editar producto"
+                                  className="p-1.5 rounded-lg bg-paper border border-line text-sub hover:text-plum hover:border-plum cursor-pointer"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleArchiveProduct(p)}
+                                  title="Eliminar producto"
+                                  className="p-1.5 rounded-lg bg-paper border border-line text-sub hover:text-rose-600 hover:border-rose-300 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
                         <div className="flex gap-1.5">
                           {p.use_type !== "venta" && (
                             <button
                               type="button"
                               onClick={() => setConsumptionProd(p)}
-                              className="px-2.5 py-1.5 rounded-lg bg-line hover:bg-line-strong text-xs text-sky-700 font-medium cursor-pointer"
+                              className="flex-1 px-2.5 py-1.5 rounded-lg bg-sky-50 border border-sky-200 hover:bg-sky-100 text-xs text-sky-800 font-medium cursor-pointer"
                             >
                               Retiro Cabina
                             </button>
@@ -662,7 +798,7 @@ export default function PosPage() {
                               type="button"
                               disabled={isOut}
                               onClick={() => addProductToCart(p)}
-                              className="px-3 py-1.5 rounded-lg bg-plum hover:bg-plum-soft disabled:opacity-45 text-paper font-medium text-xs cursor-pointer"
+                              className="flex-1 px-3 py-1.5 rounded-lg bg-plum hover:bg-plum-soft disabled:opacity-45 text-paper font-medium text-xs cursor-pointer"
                             >
                               + Vender
                             </button>
@@ -977,6 +1113,7 @@ export default function PosPage() {
                 <th className="py-2.5 px-3 whitespace-nowrap">Código Barras</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">Uso</th>
                 <th className="py-2.5 px-3 text-right whitespace-nowrap">Stock</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Valor Stock</th>
                 <th className="py-2.5 px-3 text-right whitespace-nowrap">Mín</th>
                 <th className="py-2.5 px-3 text-center whitespace-nowrap">Lista Compras</th>
                 <th className="py-2.5 pl-3 text-right whitespace-nowrap">Acciones</th>
@@ -1018,6 +1155,11 @@ export default function PosPage() {
                         </div>
                       </div>
                     </td>
+                    <td className="py-2.5 px-3 text-right font-semibold text-ink tabular-nums whitespace-nowrap">
+                      {p.use_type === "consumo_interno"
+                        ? "—"
+                        : formatSoles(p.stock * p.price_cents)}
+                    </td>
                     <td className="py-2.5 px-3 text-right text-sub tabular-nums">{p.min_stock}</td>
                     <td className="py-2.5 px-3 text-center whitespace-nowrap">
                       {p.in_shopping_list === 1 ? (
@@ -1028,25 +1170,56 @@ export default function PosPage() {
                         <span className="text-emerald-600 font-medium">OK</span>
                       )}
                     </td>
-                    <td className="py-2.5 pl-3 text-right space-x-2 whitespace-nowrap">
-                      {userRole === "admin" && (
+                    <td className="py-2.5 pl-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => setStockProd(p)}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 font-medium cursor-pointer"
+                          onClick={() => setLabelProd(p)}
+                          title="Etiqueta código de barras"
+                          className="px-2 py-1 rounded-lg bg-paper border border-line hover:border-plum text-ink font-medium inline-flex items-center gap-1 cursor-pointer"
                         >
-                          + Ingresar Stock
+                          <Tag className="w-3 h-3 text-plum" />
+                          Etiqueta
                         </button>
-                      )}
-                      {p.use_type !== "venta" && (
-                        <button
-                          type="button"
-                          onClick={() => setConsumptionProd(p)}
-                          className="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 font-medium cursor-pointer"
-                        >
-                          Consumo Interno
-                        </button>
-                      )}
+                        {userRole === "admin" && (
+                          <button
+                            type="button"
+                            onClick={() => setStockProd(p)}
+                            className="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 font-medium cursor-pointer"
+                          >
+                            + Stock
+                          </button>
+                        )}
+                        {p.use_type !== "venta" && (
+                          <button
+                            type="button"
+                            onClick={() => setConsumptionProd(p)}
+                            className="px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 font-medium cursor-pointer"
+                          >
+                            Consumo
+                          </button>
+                        )}
+                        {userRole === "admin" && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openEditProductModal(p)}
+                              title="Editar producto"
+                              className="p-1.5 rounded-lg bg-paper border border-line text-sub hover:text-plum hover:border-plum cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleArchiveProduct(p)}
+                              title="Eliminar producto"
+                              className="p-1.5 rounded-lg bg-paper border border-line text-sub hover:text-rose-600 hover:border-rose-300 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -1217,9 +1390,9 @@ export default function PosPage() {
         </div>
       )}
 
-      {/* Modal Nuevo Producto */}
+      {/* Modal Nuevo / Editar Producto */}
       {showNewProd && (
-        <div className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] bg-ink/40 backdrop-blur-sm flex items-center justify-center p-4">
           <form
             onSubmit={handleCreateProduct}
             className="bg-card border border-line rounded-3xl max-w-md w-full p-5 space-y-3 shadow-soft"
@@ -1227,9 +1400,16 @@ export default function PosPage() {
             <div className="flex justify-between items-center">
               <h3 className="font-display text-xl font-normal text-ink flex items-center gap-2">
                 <PackagePlus className="w-4 h-4 text-plum" />
-                Nuevo Producto / Insumo
+                {editingProductId ? "Editar Producto / Insumo" : "Nuevo Producto / Insumo"}
               </h3>
-              <button type="button" onClick={() => setShowNewProd(false)} className="text-sub">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowNewProd(false);
+                  setEditingProductId(null);
+                }}
+                className="text-sub cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1270,34 +1450,42 @@ export default function PosPage() {
               <input
                 type="number"
                 min="0"
-                step="1" inputMode="numeric"
+                step="1"
+                inputMode="numeric"
                 value={newProdPrice}
                 onChange={(e) => setNewProdPrice(e.target.value)}
-                placeholder="Precio S/"
+                placeholder="Precio S/ (ej. 45)"
                 className="px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
               />
               <input
                 type="number"
                 min="0"
-                step="1" inputMode="numeric"
+                step="1"
+                inputMode="numeric"
                 value={newProdComm}
                 onChange={(e) => setNewProdComm(e.target.value)}
-                placeholder="Comisión S/"
+                placeholder="Comisión S/ (ej. 5)"
                 className="px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
               />
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className={`grid ${editingProductId ? "grid-cols-1" : "grid-cols-2"} gap-2`}>
+              {!editingProductId && (
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  inputMode="numeric"
+                  value={newProdStock}
+                  onChange={(e) => setNewProdStock(e.target.value)}
+                  placeholder="Stock inicial (ej. 10)"
+                  className="px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                />
+              )}
               <input
                 type="number"
                 min="0"
-                value={newProdStock}
-                onChange={(e) => setNewProdStock(e.target.value)}
-                placeholder="Stock inicial"
-                className="px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
-              />
-              <input
-                type="number"
-                min="0"
+                step="1"
+                inputMode="numeric"
                 value={newProdMinStock}
                 onChange={(e) => setNewProdMinStock(e.target.value)}
                 placeholder="Stock mínimo (ej. 2)"
@@ -1308,9 +1496,67 @@ export default function PosPage() {
               type="submit"
               className="w-full py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs cursor-pointer"
             >
-              Guardar Producto
+              {editingProductId ? "Guardar Cambios" : "Guardar Producto"}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* Modal Etiqueta Térmica con Código de Barras (Code 128) */}
+      {labelProd && (
+        <div className="fixed inset-0 z-[60] bg-ink/45 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#fffdfb] border border-[#c9b496] rounded-3xl max-w-sm w-full p-5 space-y-4 text-center shadow-2xl">
+            <div className="flex justify-between items-center border-b border-line pb-2.5">
+              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-plum flex items-center gap-1.5">
+                <Tag className="w-3.5 h-3.5" />
+                Etiqueta Térmica (Barras)
+              </span>
+              <button
+                type="button"
+                onClick={() => setLabelProd(null)}
+                className="p-1 rounded-full bg-line text-sub hover:text-ink cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div
+              id="thermal-ticket-print-area"
+              className="rounded-xl overflow-hidden bg-white border border-line p-2 flex items-center justify-center min-h-[180px]"
+            >
+              {labelUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={labelUrl}
+                  alt={`Etiqueta ${labelProd.name}`}
+                  className="w-full h-auto object-contain"
+                />
+              ) : (
+                <div className="py-10 text-xs text-sub animate-pulse">
+                  Generando código de barras...
+                </div>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {labelUrl && (
+                <a
+                  href={labelUrl}
+                  download={`Etiqueta-${labelProd.name.replace(/\s+/g, "_")}.png`}
+                  className="py-2.5 rounded-xl bg-paper border border-[#c9b496] hover:border-plum text-ink font-medium text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-4 h-4 text-plum" />
+                  Descargar PNG
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                Imprimir
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

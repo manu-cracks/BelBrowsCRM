@@ -186,10 +186,12 @@ export async function POST(request: Request) {
         const res = await env.DB.prepare(
           `UPDATE products
            SET name = ?, barcode = ?, category = ?, use_type = ?, unit_measure = ?,
-               price_cents = ?, commission_cents = ?, min_stock = ?, updated_at = datetime('now')
+               price_cents = ?, commission_cents = ?, min_stock = ?,
+               in_shopping_list = CASE WHEN stock <= ? THEN 1 ELSE 0 END,
+               updated_at = datetime('now')
            WHERE id = ?`
         )
-          .bind(name, barcode, category, useType, unitMeasure, priceCents, commissionCents, minStock, id)
+          .bind(name, barcode, category, useType, unitMeasure, priceCents, commissionCents, minStock, minStock, id)
           .run();
         if ((res.meta?.changes ?? 0) === 0) {
           throw new AppError("Producto no encontrado.", 404);
@@ -198,10 +200,22 @@ export async function POST(request: Request) {
         await env.DB.prepare(
           `INSERT INTO products (
             id, name, barcode, category, use_type, unit_measure,
-            price_cents, commission_cents, stock, min_stock, is_active
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
+            price_cents, commission_cents, stock, min_stock, in_shopping_list, is_active
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
         )
-          .bind(id, name, barcode, category, useType, unitMeasure, priceCents, commissionCents, initialStock, minStock)
+          .bind(
+            id,
+            name,
+            barcode,
+            category,
+            useType,
+            unitMeasure,
+            priceCents,
+            commissionCents,
+            initialStock,
+            minStock,
+            initialStock <= minStock ? 1 : 0
+          )
           .run();
       }
       await recordAuditLog(env.DB, {
@@ -214,6 +228,36 @@ export async function POST(request: Request) {
       });
       const saved = await env.DB.prepare("SELECT * FROM products WHERE id = ?").bind(id).first();
       return NextResponse.json({ success: true, product: saved });
+    }
+
+    if (action === "archive_product") {
+      if (user.role !== "admin") {
+        throw new AppError("Solo la Administradora puede eliminar/archivar productos.", 403);
+      }
+      const productId = String(body.productId || "").trim();
+      if (!productId) {
+        throw new AppError("productId es obligatorio.", 400);
+      }
+      const prod = await env.DB.prepare("SELECT id, name FROM products WHERE id = ?")
+        .bind(productId)
+        .first<{ id: string; name: string }>();
+      if (!prod) {
+        throw new AppError("Producto no encontrado.", 404);
+      }
+      await env.DB.prepare(
+        "UPDATE products SET is_active = 0, in_shopping_list = 0, updated_at = datetime('now') WHERE id = ?"
+      )
+        .bind(productId)
+        .run();
+      await recordAuditLog(env.DB, {
+        userId: user.id,
+        action: "pos.archive_product",
+        entityType: "products",
+        entityId: productId,
+        details: { name: prod.name },
+        request,
+      });
+      return NextResponse.json({ success: true, id: productId });
     }
 
     throw new AppError("Acción no soportada.", 400);
