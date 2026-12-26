@@ -1,6 +1,7 @@
 /**
- * Genera el Fotocheck QR completo (plantilla Blush Watercolor & Golden Petals)
- * en alta resolución (900x1380 PNG) para vista previa, descarga e impresión.
+ * Genera el Fotocheck QR completo (831x1248 PNG) componiendo las capas oficiales
+ * provistas por el cliente (Blush Watercolor & Golden Petals) + datos dinámicos
+ * y código QR único por cada especialista.
  */
 
 export interface BadgeRenderInput {
@@ -20,57 +21,55 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-function drawRoundedRect(
+function drawGoldDividerSprig(
   ctx: CanvasRenderingContext2D,
-  x: number,
+  centerX: number,
   y: number,
-  w: number,
-  h: number,
-  r: number
-) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
-
-function drawGoldLeafSprig(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  scale: number,
-  angleRad: number
+  flipX = false
 ) {
   ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angleRad);
-  ctx.scale(scale, scale);
-  ctx.strokeStyle = "#b58b4c";
-  ctx.lineWidth = 2.2;
+  // Líneas laterales doradas con desvanecimiento hacia los bordes
+  const leftGrad = ctx.createLinearGradient(centerX - 245, y, centerX - 78, y);
+  leftGrad.addColorStop(0, "rgba(185, 145, 83, 0)");
+  leftGrad.addColorStop(0.25, "rgba(185, 145, 83, 0.85)");
+  leftGrad.addColorStop(1, "rgba(185, 145, 83, 0.95)");
+  ctx.strokeStyle = leftGrad;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(centerX - 245, y);
+  ctx.lineTo(centerX - 78, y);
+  ctx.stroke();
+
+  const rightGrad = ctx.createLinearGradient(centerX + 78, y, centerX + 245, y);
+  rightGrad.addColorStop(0, "rgba(185, 145, 83, 0.95)");
+  rightGrad.addColorStop(0.75, "rgba(185, 145, 83, 0.85)");
+  rightGrad.addColorStop(1, "rgba(185, 145, 83, 0)");
+  ctx.strokeStyle = rightGrad;
+  ctx.beginPath();
+  ctx.moveTo(centerX + 78, y);
+  ctx.lineTo(centerX + 245, y);
+  ctx.stroke();
+
+  // Ramita botánica dorada central
+  ctx.translate(centerX, y);
+  if (flipX) ctx.scale(-1, 1);
+  ctx.strokeStyle = "#b99153";
+  ctx.lineWidth = 1.8;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
-  // Tallo curvo
   ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.quadraticCurveTo(40, -18, 95, -6);
+  ctx.moveTo(-58, 4);
+  ctx.quadraticCurveTo(-5, -6, 56, 2);
   ctx.stroke();
 
-  // Hojitas pareadas
   const leaves: Array<[number, number, number, number]> = [
-    [22, -8, -0.65, 18],
-    [30, -10, 0.72, 16],
-    [48, -11, -0.58, 20],
-    [56, -11, 0.65, 18],
-    [74, -9, -0.48, 17],
-    [82, -8, 0.52, 15],
+    [-34, 0, -0.78, 22],
+    [-10, -2, -0.62, 24],
+    [14, -2, -0.52, 22],
+    [-20, 2, 0.72, 19],
+    [6, 1, 0.66, 20],
+    [32, 0, 0.45, 18],
   ];
   for (const [lx, ly, rot, len] of leaves) {
     ctx.save();
@@ -78,157 +77,51 @@ function drawGoldLeafSprig(
     ctx.rotate(rot);
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(len * 0.5, -len * 0.42, len, 0);
-    ctx.quadraticCurveTo(len * 0.5, len * 0.42, 0, 0);
+    ctx.quadraticCurveTo(len * 0.5, -len * 0.38, len, 0);
+    ctx.quadraticCurveTo(len * 0.5, len * 0.38, 0, 0);
     ctx.stroke();
     ctx.restore();
   }
   ctx.restore();
 }
 
-function drawWatercolorBlush(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  rx: number,
-  ry: number,
-  alpha: number
-) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(1, ry / rx);
-  const grad = ctx.createRadialGradient(0, 0, rx * 0.12, 0, 0, rx);
-  grad.addColorStop(0, `rgba(232, 181, 171, ${alpha})`);
-  grad.addColorStop(0.55, `rgba(241, 204, 196, ${alpha * 0.65})`);
-  grad.addColorStop(1, "rgba(253, 246, 240, 0)");
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.arc(0, 0, rx, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
 export async function renderFullQrBadgeDataUrl(input: BadgeRenderInput): Promise<string> {
-  const W = 900;
-  const H = 1380;
+  const W = 831;
+  const H = 1248;
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext("2d");
   if (!ctx) return "";
 
-  // 1. Base de tarjeta crema cálida con esquinas redondeadas
-  ctx.fillStyle = "#fdf8f4";
-  ctx.fillRect(0, 0, W, H);
+  // Cargar las 3 capas oficiales exactas (831x1248) en paralelo
+  const [bgImg, frameImg, headerImg] = await Promise.all([
+    loadImage("/images/badge-bg-blush.jpg"),
+    loadImage("/images/badge-frame-gold.png"),
+    loadImage("/images/badge-header-logo.png"),
+  ]);
 
-  ctx.save();
-  drawRoundedRect(ctx, 0, 0, W, H, 42);
-  ctx.clip();
-
-  // Gradiente sutil de papel algodón
-  const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-  bgGrad.addColorStop(0, "#fffaf6");
-  bgGrad.addColorStop(0.5, "#fdf7f2");
-  bgGrad.addColorStop(1, "#faeee8");
-  ctx.fillStyle = bgGrad;
-  ctx.fillRect(0, 0, W, H);
-
-  // 2. Manchas de acuarela Blush en las 4 esquinas
-  drawWatercolorBlush(ctx, 120, 180, 260, 230, 0.45);
-  drawWatercolorBlush(ctx, 210, 95, 190, 140, 0.35);
-  drawWatercolorBlush(ctx, 790, 210, 270, 280, 0.46);
-  drawWatercolorBlush(ctx, 840, 480, 210, 240, 0.34);
-  drawWatercolorBlush(ctx, 110, 1170, 270, 250, 0.46);
-  drawWatercolorBlush(ctx, 790, 1210, 240, 220, 0.42);
-
-  // Motitas doradas delicadas (gold dust)
-  const dots: Array<[number, number, number]> = [
-    [130, 140, 3], [168, 220, 2], [210, 185, 2.5], [95, 290, 2], [180, 310, 1.8],
-    [740, 150, 2.5], [780, 260, 3], [820, 350, 2], [755, 420, 2.2], [790, 560, 2],
-    [120, 1040, 2.5], [165, 1120, 2], [220, 1240, 3], [140, 1280, 2],
-    [760, 1150, 2.5], [810, 1240, 2], [720, 1270, 2.2], [690, 1190, 1.8],
-  ];
-  ctx.fillStyle = "rgba(191, 149, 82, 0.65)";
-  for (const [dx, dy, dr] of dots) {
-    ctx.beginPath();
-    ctx.arc(dx, dy, dr, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // 3. Doble marco dorado con corte superior para la ranura del fotocheck
-  const m1 = 44;
-  const m2 = 58;
-  ctx.strokeStyle = "#b99153";
-  ctx.lineWidth = 3;
-  // Marco exterior interrumpido arriba por la ranura
-  ctx.beginPath();
-  ctx.moveTo(335, m1);
-  ctx.lineTo(m1, m1);
-  ctx.lineTo(m1, H - m1);
-  ctx.lineTo(W - m1, H - m1);
-  ctx.lineTo(W - m1, m1);
-  ctx.lineTo(565, m1);
-  ctx.stroke();
-
-  // Marco interior
-  ctx.strokeStyle = "rgba(185, 145, 83, 0.65)";
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.moveTo(335, m2);
-  ctx.lineTo(m2, m2);
-  ctx.lineTo(m2, H - m2);
-  ctx.lineTo(W - m2, H - m2);
-  ctx.lineTo(W - m2, m2);
-  ctx.lineTo(565, m2);
-  ctx.stroke();
-
-  // Ranura superior ovalada (lanyard slot)
-  drawRoundedRect(ctx, 358, 34, 184, 34, 17);
-  ctx.fillStyle = "#e6d8d2";
-  ctx.fill();
-  ctx.strokeStyle = "#ccb8ae";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  // 4. Ramas doradas botánicas en esquinas (superior derecha e inferior izquierda)
-  drawGoldLeafSprig(ctx, 845, 75, 2.25, Math.PI * 0.78);
-  drawGoldLeafSprig(ctx, 855, 175, 1.95, Math.PI * 0.56);
-  drawGoldLeafSprig(ctx, 68, 1315, 2.15, -Math.PI * 0.42);
-  drawGoldLeafSprig(ctx, 56, 1210, 1.55, -Math.PI * 0.25);
-
-  // 5. Logo oficial Bel Brows (centrado arriba)
-  const logoImg = await loadImage("/images/belbrows-logo-plum.png");
-  if (logoImg) {
-    const logoW = 360;
-    const logoH = Math.round((logoImg.height / logoImg.width) * logoW);
-    ctx.drawImage(logoImg, (W - logoW) / 2, 118, logoW, logoH);
+  // 1. Fondo Blush Watercolor con ranura superior
+  if (bgImg) {
+    ctx.drawImage(bgImg, 0, 0, W, H);
   } else {
-    ctx.fillStyle = "#5c3e26";
-    ctx.font = "600 68px Georgia, serif";
-    ctx.textAlign = "center";
-    ctx.fillText("Bel Brows", W / 2, 260);
-    ctx.font = "500 22px system-ui, sans-serif";
-    ctx.fillText("CENTRO ESTÉTICA", W / 2, 300);
+    ctx.fillStyle = "#fdf8f4";
+    ctx.fillRect(0, 0, W, H);
   }
 
-  // 6. Subtítulo "FOTOCHECK QR ASISTENCIA"
-  ctx.fillStyle = "#5a3d24";
-  ctx.textAlign = "center";
-  ctx.font = "600 28px system-ui, -apple-system, sans-serif";
-  ctx.fillText("F O T O C H E C K   Q R   A S I S T E N C I A", W / 2, 430);
+  // 2. Marco doble dorado + ramas doradas + motitas
+  if (frameImg) {
+    ctx.drawImage(frameImg, 0, 0, W, H);
+  }
 
-  // Divisor superior con hojita dorada
-  ctx.strokeStyle = "#c59f64";
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(225, 484);
-  ctx.lineTo(385, 484);
-  ctx.moveTo(515, 484);
-  ctx.lineTo(675, 484);
-  ctx.stroke();
-  drawGoldLeafSprig(ctx, 405, 488, 0.95, -0.06);
+  // 3. Logo Bel Brows dorado + título FOTOCHECK QR ASISTENCIA
+  if (headerImg) {
+    ctx.drawImage(headerImg, 0, 0, W, H);
+  }
 
-  // 7. Nombre completo de la especialista (serif elegante, auto-ajuste de 1 o 2 líneas)
+  // 4. Bloque central: Divisores dorados + Nombre dinámico de la especialista
+  drawGoldDividerSprig(ctx, W / 2, 504, false);
+
   const cleanName = input.fullName.replace(/\s*\([^)]*\)\s*/g, "").trim().toUpperCase();
   const words = cleanName.split(/\s+/).filter(Boolean);
   let line1 = cleanName;
@@ -239,10 +132,12 @@ export async function renderFullQrBadgeDataUrl(input: BadgeRenderInput): Promise
     line2 = words.slice(mid).join(" ");
   }
 
-  ctx.fillStyle = "#5b3b1e";
+  ctx.fillStyle = "#4d321c";
+  ctx.textAlign = "center";
+
   const fitFontSize = (txt: string, maxW: number, startSize: number) => {
     let size = startSize;
-    while (size > 34) {
+    while (size > 30) {
       ctx.font = `700 ${size}px Georgia, "Times New Roman", serif`;
       if (ctx.measureText(txt).width <= maxW) break;
       size -= 2;
@@ -251,92 +146,75 @@ export async function renderFullQrBadgeDataUrl(input: BadgeRenderInput): Promise
   };
 
   if (line2) {
-    const f1 = fitFontSize(line1, 700, 56);
-    const f2 = fitFontSize(line2, 700, 56);
+    const f1 = fitFontSize(line1, 590, 50);
+    const f2 = fitFontSize(line2, 590, 50);
     const finalSize = Math.min(f1, f2);
     ctx.font = `700 ${finalSize}px Georgia, "Times New Roman", serif`;
-    ctx.fillText(line1, W / 2, 562);
-    ctx.fillText(line2, W / 2, 562 + finalSize + 10);
+    ctx.fillText(line1, W / 2, 574);
+    ctx.fillText(line2, W / 2, 574 + finalSize + 8);
   } else {
-    const f1 = fitFontSize(line1, 700, 58);
+    const f1 = fitFontSize(line1, 590, 54);
     ctx.font = `700 ${f1}px Georgia, "Times New Roman", serif`;
-    ctx.fillText(line1, W / 2, 590);
+    ctx.fillText(line1, W / 2, 596);
   }
 
-  // Especialidad debajo del nombre
-  ctx.fillStyle = "#8a684a";
-  ctx.font = "500 22px system-ui, -apple-system, sans-serif";
-  ctx.fillText(input.specialty.toUpperCase(), W / 2, 668);
+  drawGoldDividerSprig(ctx, W / 2, 660, true);
 
-  // Divisor inferior con hojita dorada
-  ctx.strokeStyle = "#c59f64";
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(225, 706);
-  ctx.lineTo(385, 706);
-  ctx.moveTo(515, 706);
-  ctx.lineTo(675, 706);
-  ctx.stroke();
-  drawGoldLeafSprig(ctx, 405, 710, 0.95, -0.06);
-
-  // 8. Recuadro QR blanco + 4 esquinas doradas tipo visor + QR real en alta resolución
-  const qrBoxSize = 420;
-  const qrBoxX = (W - qrBoxSize) / 2;
-  const qrBoxY = 762;
+  // 5. Código QR único de cada especialista + marco blanco + 4 esquinas doradas L
+  const qrBoxSize = 336;
+  const qrBoxX = Math.round((W - qrBoxSize) / 2);
+  const qrBoxY = 706;
 
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize);
 
-  // Esquinas doradas L alrededor del QR
-  const cornerLen = 46;
+  const cornerLen = 40;
   const pad = 16;
   ctx.strokeStyle = "#b58b4c";
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 3.2;
   ctx.beginPath();
-  // Top-left
+  // Esquina superior izquierda
   ctx.moveTo(qrBoxX - pad, qrBoxY - pad + cornerLen);
   ctx.lineTo(qrBoxX - pad, qrBoxY - pad);
   ctx.lineTo(qrBoxX - pad + cornerLen, qrBoxY - pad);
-  // Top-right
+  // Esquina superior derecha
   ctx.moveTo(qrBoxX + qrBoxSize + pad - cornerLen, qrBoxY - pad);
   ctx.lineTo(qrBoxX + qrBoxSize + pad, qrBoxY - pad);
   ctx.lineTo(qrBoxX + qrBoxSize + pad, qrBoxY - pad + cornerLen);
-  // Bottom-left
+  // Esquina inferior izquierda
   ctx.moveTo(qrBoxX - pad, qrBoxY + qrBoxSize + pad - cornerLen);
   ctx.lineTo(qrBoxX - pad, qrBoxY + qrBoxSize + pad);
   ctx.lineTo(qrBoxX - pad + cornerLen, qrBoxY + qrBoxSize + pad);
-  // Bottom-right
+  // Esquina inferior derecha
   ctx.moveTo(qrBoxX + qrBoxSize + pad - cornerLen, qrBoxY + qrBoxSize + pad);
   ctx.lineTo(qrBoxX + qrBoxSize + pad, qrBoxY + qrBoxSize + pad);
   ctx.lineTo(qrBoxX + qrBoxSize + pad, qrBoxY + qrBoxSize + pad - cornerLen);
   ctx.stroke();
 
-  // Generar el QR en alta resolución y dibujarlo dentro del cuadro blanco
   const { default: QRCode } = await import("qrcode");
   const qrDataUrl = await QRCode.toDataURL(input.qrCode, {
-    width: 480,
+    width: 440,
     margin: 2,
-    color: { dark: "#111111", light: "#ffffff" },
+    errorCorrectionLevel: "M",
+    color: { dark: "#0f0f0f", light: "#ffffff" },
   });
   const qrImg = await loadImage(qrDataUrl);
   if (qrImg) {
-    ctx.drawImage(qrImg, qrBoxX + 12, qrBoxY + 12, qrBoxSize - 24, qrBoxSize - 24);
+    ctx.drawImage(qrImg, qrBoxX + 10, qrBoxY + 10, qrBoxSize - 20, qrBoxSize - 20);
   }
 
-  // 9. Código QR texto debajo del cuadro
-  ctx.fillStyle = "#2b211a";
-  ctx.font = '600 30px ui-monospace, "Cascadia Code", "Courier New", monospace';
-  ctx.fillText(input.qrCode, W / 2, 1244);
+  // 6. Código único de la especialista + pie de marca exacto
+  ctx.fillStyle = "#1f1916";
+  ctx.font = '600 26px ui-monospace, "Cascadia Code", "Courier New", monospace';
+  ctx.fillText(input.qrCode, W / 2, 1094);
 
-  // 10. Pie de marca exacto
-  ctx.fillStyle = "#7a5b3e";
-  ctx.font = "500 22px system-ui, -apple-system, sans-serif";
+  ctx.fillStyle = "#967145";
+  ctx.font = "500 19px system-ui, -apple-system, sans-serif";
   ctx.fillText(
     (input.footerText || "SISTEMA DESARROLLADO POR AUTOMATRIX").toUpperCase(),
     W / 2,
-    1314
+    1152
   );
 
-  ctx.restore();
   return canvas.toDataURL("image/png", 1.0);
 }
