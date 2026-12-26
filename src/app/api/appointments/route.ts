@@ -5,6 +5,7 @@ import { recordAuditLog } from "@/lib/audit";
 import { AppError, handleApiError } from "@/lib/http-error";
 import { withIdempotency } from "@/lib/idempotency";
 import { invalidateDashboardCache } from "@/lib/kv-cache";
+import { saveDniBackup } from "@/lib/dni-lookup";
 import { op_registrar_cita_completa } from "@/lib/db/operations";
 import { getLimaNow, isValidIsoDate } from "@/lib/lima-time";
 
@@ -74,12 +75,34 @@ export async function POST(request: Request) {
   try {
     const env = await getAppEnv();
     const user = await requireSession(["admin", "recepcionista"], env.SESSION_SECRET, env.DB);
-    const body = (await request.json().catch(() => null)) as Parameters<typeof op_registrar_cita_completa>[2] | null;
+    const body = (await request.json().catch(() => null)) as
+      | (Parameters<typeof op_registrar_cita_completa>[2] & {
+          clientDni?: string;
+          clientFirstName?: string;
+          clientLastName?: string;
+        })
+      | null;
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       throw new AppError("Cuerpo de solicitud inválido.", 400);
     }
     return await withIdempotency(env.DB, `appt_create:${user.id}`, request, async () => {
       const created = await op_registrar_cita_completa(env, user, body);
+
+      // Respaldo automático de DNI en KV para futuras citas (cubre menores/17-18 o registros manuales)
+      if (body.clientDni && /^\d{8}$/.test(String(body.clientDni).replace(/\D/g, ""))) {
+        const first = String(body.clientFirstName || "").trim();
+        const last = String(body.clientLastName || "").trim();
+        if (first && last) {
+          await saveDniBackup(env.BELL_PRO_KV, {
+            dni: body.clientDni,
+            nombres: first,
+            apellidos: last,
+            phone: body.clientPhone,
+            source: "salon",
+          });
+        }
+      }
+
       await recordAuditLog(env.DB, {
         userId: user.id,
         action: "appointments.create",

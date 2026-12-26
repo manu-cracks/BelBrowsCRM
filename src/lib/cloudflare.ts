@@ -7,8 +7,11 @@ export interface AppEnv {
   SESSION_SECRET?: string;
   ENCRYPTION_KEY?: string;
   META_APP_SECRET?: string;
+  APIPERU_TOKEN?: string;
   DNI_API_TOKEN?: string;
   DNI_API_URL?: string;
+  DNI_FALLBACK_API_TOKEN?: string;
+  DNI_FALLBACK_API_URL?: string;
 }
 
 export async function getAppCloudflareContext(): Promise<{ env: AppEnv; ctx: ExecutionContext }> {

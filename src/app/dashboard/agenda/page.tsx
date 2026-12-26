@@ -211,23 +211,34 @@ export default function AgendaPage() {
         error?: string;
         nombres?: string;
         apellidos?: string;
+        phone?: string;
+        source?: "salon" | "apiperu" | "realtime_fallback";
         cached?: boolean;
       };
       if (!res.ok) {
         setDniNotice({
           type: "err",
-          text: data.error || "No se pudo consultar el DNI. Ingresa los datos manualmente.",
+          text:
+            data.error ||
+            "No encontrado. Ingresa Nombres y Apellidos manualmente; al crear la cita quedarán guardados para futuras visitas.",
         });
         return;
       }
       if (data.nombres) setClientFirstName(data.nombres);
       if (data.apellidos) setClientLastName(data.apellidos);
-      setDniNotice({
-        type: "ok",
-        text: data.cached
-          ? "Datos cargados al instante desde caché."
-          : "Datos encontrados y autocompletados.",
-      });
+      if (data.phone && !clientPhone.trim()) setClientPhone(data.phone);
+
+      const sourceMsg =
+        data.source === "salon"
+          ? data.phone
+            ? "Clienta encontrada en respaldo del salón (nombres, apellidos y celular cargados)."
+            : "Clienta encontrada en respaldo del salón."
+          : data.source === "realtime_fallback"
+            ? "Datos encontrados en tiempo real (padrón actualizado)."
+            : data.cached
+              ? "Datos cargados al instante desde caché."
+              : "Datos encontrados en API Perú.";
+      setDniNotice({ type: "ok", text: sourceMsg });
     } catch {
       setDniNotice({
         type: "err",
@@ -272,6 +283,9 @@ export default function AgendaPage() {
         },
         body: JSON.stringify({
           modality,
+          clientDni: clientDni.trim() || undefined,
+          clientFirstName: clientFirstName.trim(),
+          clientLastName: clientLastName.trim(),
           clientName: fullClientName,
           clientPhone: clientPhone.trim(),
           appointmentDate: selectedDate,
