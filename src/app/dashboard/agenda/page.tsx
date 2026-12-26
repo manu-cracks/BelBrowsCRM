@@ -1378,50 +1378,143 @@ export default function AgendaPage() {
                       const cleanSpecName = (name: string) =>
                         name.replace(/\s*\([^)]*\)\s*/g, "").trim() || name;
 
+                      const chosenSpec = activeSpecs.find((sp) => sp.id === singleSpecialistId);
+                      const mismatchedServices =
+                        chosenSpec && selectedServiceObjects.length > 0
+                          ? selectedServiceObjects.filter(
+                              (srv) =>
+                                !getEligibleSpecialists(srv, activeSpecs, skills).some(
+                                  (q) => q.id === chosenSpec.id
+                                )
+                            )
+                          : [];
+
+                      return (
+                        <div className="space-y-2">
+                          <select
+                            value={singleSpecialistId}
+                            onChange={(e) => setSingleSpecialistId(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl bg-card border border-line text-xs text-ink"
+                          >
+                            <option value="">-- Seleccionar especialista única --</option>
+                            {qualifiedForAll.length > 0 && (
+                              <optgroup label="★ Calificadas">
+                                {qualifiedForAll.map((sp) => (
+                                  <option key={sp.id} value={sp.id}>
+                                    {cleanSpecName(sp.full_name)} — {sp.specialty}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                            {otherSpecs.length > 0 && (
+                              <optgroup label="Suplencia">
+                                {otherSpecs.map((sp) => (
+                                  <option key={sp.id} value={sp.id}>
+                                    {cleanSpecName(sp.full_name)} — {sp.specialty}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                          </select>
+
+                          {chosenSpec && mismatchedServices.length > 0 && (
+                            <div className="rounded-xl bg-amber-50 border border-amber-300 px-3 py-2 text-[11px] text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                              <div>
+                                <strong>{cleanSpecName(chosenSpec.full_name)}</strong> no tiene
+                                registrada la especialidad para:{" "}
+                                <span className="font-semibold">
+                                  {mismatchedServices.map((s) => s.name).join(", ")}
+                                </span>
+                                .
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAssignmentMode("multi");
+                                  setDraftItems((prev) =>
+                                    prev.map((d) => {
+                                      const srv = services.find((s) => s.id === d.serviceId);
+                                      if (!srv) return d;
+                                      const q = getEligibleSpecialists(srv, activeSpecs, skills);
+                                      const best =
+                                        q.find((sp) => !isSpecialistBlockedOnDate(sp.id, modalDate, blocks)) ||
+                                        q[0];
+                                      return best ? { ...d, specialistId: best.id } : d;
+                                    })
+                                  );
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-plum text-paper text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer hover:bg-plum-soft"
+                              >
+                                Cambiar a Multi-Especialista
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+
+                    {(() => {
+                      const activeSpecs = specialists.filter((sp) => sp.is_active === 1);
+                      const chosenSpec =
+                        assignmentMode === "unico" && singleSpecialistId
+                          ? activeSpecs.find((sp) => sp.id === singleSpecialistId)
+                          : null;
+                      const cleanSpecName = (name: string) =>
+                        name.replace(/\s*\([^)]*\)\s*/g, "").trim() || name;
+
+                      const matchingServices = chosenSpec
+                        ? services.filter((s) =>
+                            getEligibleSpecialists(s, activeSpecs, skills).some(
+                              (q) => q.id === chosenSpec.id
+                            )
+                          )
+                        : [];
+                      const matchingIds = new Set(matchingServices.map((s) => s.id));
+                      const otherServices = chosenSpec
+                        ? services.filter((s) => !matchingIds.has(s.id))
+                        : services;
+
                       return (
                         <select
-                          value={singleSpecialistId}
-                          onChange={(e) => setSingleSpecialistId(e.target.value)}
-                          className="w-full px-3 py-2 rounded-xl bg-card border border-line text-xs text-ink"
+                          value=""
+                          onChange={(e) => {
+                            if (e.target.value) handleAddDraftService(e.target.value);
+                          }}
+                          className="w-full px-3 py-2.5 rounded-xl bg-card border border-[#c9b496] text-xs text-plum font-medium"
                         >
-                          <option value="">-- Seleccionar especialista única --</option>
-                          {qualifiedForAll.length > 0 && (
-                            <optgroup label="★ Calificadas">
-                              {qualifiedForAll.map((sp) => (
-                                <option key={sp.id} value={sp.id}>
-                                  {cleanSpecName(sp.full_name)} — {sp.specialty}
+                          <option value="">+ Agregar servicio a la cita...</option>
+                          {chosenSpec && matchingServices.length > 0 && (
+                            <optgroup label={`★ Servicios de ${cleanSpecName(chosenSpec.full_name)}`}>
+                              {matchingServices.map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  [{s.business_unit === "micropigmentacion" ? "MICRO" : s.category_name}]{" "}
+                                  {s.name} — {formatSoles(s.price_cents)} ({s.duration_minutes} min)
                                 </option>
                               ))}
                             </optgroup>
                           )}
-                          {otherSpecs.length > 0 && (
-                            <optgroup label="Suplencia">
-                              {otherSpecs.map((sp) => (
-                                <option key={sp.id} value={sp.id}>
-                                  {cleanSpecName(sp.full_name)} — {sp.specialty}
-                                </option>
-                              ))}
-                            </optgroup>
+                          {chosenSpec ? (
+                            otherServices.length > 0 && (
+                              <optgroup label="Otros servicios (otra especialidad)">
+                                {otherServices.map((s) => (
+                                  <option key={s.id} value={s.id}>
+                                    [{s.business_unit === "micropigmentacion" ? "MICRO" : s.category_name}]{" "}
+                                    {s.name} — {formatSoles(s.price_cents)} ({s.duration_minutes} min)
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )
+                          ) : (
+                            services.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                [{s.business_unit === "micropigmentacion" ? "MICRO" : s.category_name}]{" "}
+                                {s.name} — {formatSoles(s.price_cents)} ({s.duration_minutes} min)
+                              </option>
+                            ))
                           )}
                         </select>
                       );
                     })()}
-
-                    <select
-                      value=""
-                      onChange={(e) => {
-                        if (e.target.value) handleAddDraftService(e.target.value);
-                      }}
-                      className="w-full px-3 py-2.5 rounded-xl bg-card border border-[#c9b496] text-xs text-plum font-medium"
-                    >
-                      <option value="">+ Agregar servicio a la cita...</option>
-                      {services.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          [{s.business_unit === "micropigmentacion" ? "MICRO" : s.category_name}] {s.name} —{" "}
-                          {formatSoles(s.price_cents)} ({s.duration_minutes} min)
-                        </option>
-                      ))}
-                    </select>
 
                     {draftItems.length > 0 && (
                       <div className="rounded-xl bg-card border border-line divide-y divide-line overflow-hidden">
@@ -1434,9 +1527,9 @@ export default function AgendaPage() {
                           const qualifiedIds = new Set(qualified.map((q) => q.id));
                           const others = activeSpecs.filter((sp) => !qualifiedIds.has(sp.id));
                           const isSub =
-                            assignmentMode === "multi" &&
-                            Boolean(item.specialistId) &&
-                            !qualifiedIds.has(item.specialistId);
+                            assignmentMode === "multi"
+                              ? Boolean(item.specialistId) && !qualifiedIds.has(item.specialistId)
+                              : Boolean(singleSpecialistId) && !qualifiedIds.has(singleSpecialistId);
                           const cleanName = (name: string) =>
                             name.replace(/\s*\([^)]*\)\s*/g, "").trim() || name;
 
@@ -1455,7 +1548,7 @@ export default function AgendaPage() {
                                   </span>
                                   {isSub && (
                                     <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 text-[10px] font-medium">
-                                      Suplencia
+                                      {assignmentMode === "unico" ? "Otra especialidad" : "Suplencia"}
                                     </span>
                                   )}
                                 </div>
