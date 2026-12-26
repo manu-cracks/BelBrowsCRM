@@ -965,7 +965,7 @@ export default function AgendaPage() {
                       {appt.appointment_code}
                     </span>
                     <span className="px-2 py-0.5 rounded-lg bg-line text-[11px] text-body-strong">
-                      Cita Previa WhatsApp
+                      {appt.modality === "cita_whatsapp" ? "Cita Previa WhatsApp" : "Sin Cita"}
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-lg text-[11px] font-medium ${
@@ -1159,10 +1159,34 @@ export default function AgendaPage() {
                     Registrar Nueva Cita
                   </h2>
                   <p className="text-[11px] text-sub">
-                    Cita Previa WhatsApp · Verifica disponibilidad real y confirma con pago
+                    Elige modalidad, fecha y disponibilidad real · Confirma con pago
                   </p>
                 </div>
-                <div className="flex items-center gap-2 ml-auto">
+                <div className="flex flex-wrap items-center gap-2 ml-auto">
+                  <div className="inline-flex rounded-xl p-0.5 bg-paper border border-[#c9b496] text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setModality("cita_whatsapp")}
+                      className={`px-2.5 py-1 rounded-lg font-medium transition cursor-pointer ${
+                        modality === "cita_whatsapp"
+                          ? "bg-plum text-paper"
+                          : "text-sub hover:text-ink"
+                      }`}
+                    >
+                      Cita Previa WhatsApp
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModality("sin_cita")}
+                      className={`px-2.5 py-1 rounded-lg font-medium transition cursor-pointer ${
+                        modality === "sin_cita"
+                          ? "bg-plum text-paper"
+                          : "text-sub hover:text-ink"
+                      }`}
+                    >
+                      Sin Cita
+                    </button>
+                  </div>
                   <label className="flex items-center gap-2 bg-paper border border-[#c9b496] rounded-xl px-3 py-1.5 text-xs">
                     <span className="text-[11px] font-medium text-sub">Fecha:</span>
                     <input
