@@ -1157,11 +1157,11 @@ export default function AgendaPage() {
 
       {/* Modal Nueva Cita — Barra lateral visible en desktop + 100% Responsivo en móvil */}
       {showNewModal && (
-        <div className="fixed inset-0 lg:left-[292px] z-[60] bg-ink/40 backdrop-blur-sm flex items-start sm:items-center justify-center p-2.5 sm:p-5 lg:p-8 overflow-y-auto">
+        <div className="fixed inset-0 lg:left-[292px] z-[60] bg-ink/40 backdrop-blur-sm flex items-start sm:items-center justify-center p-2.5 sm:p-5 lg:p-8 overflow-y-auto no-scrollbar">
           <div className="p-[4px] rounded-[26px] bg-[#fffdfb]/95 border border-[#c9b496] shadow-2xl max-w-5xl w-full my-auto">
             <form
               onSubmit={handleCreateAppointment}
-              className="rounded-[22px] border border-[#ddd0bc] bg-[#fffdfb] p-4 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto"
+              className="rounded-[22px] border border-[#ddd0bc] bg-[#fffdfb] p-4 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto no-scrollbar"
             >
               {/* Cabecera del Modal */}
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e5dac9] pb-3">
@@ -1487,7 +1487,7 @@ export default function AgendaPage() {
                       )}
                     </div>
 
-                    <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 max-h-40 overflow-y-auto p-0.5">
+                    <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 max-h-40 overflow-y-auto no-scrollbar p-0.5">
                       {availableSlots.map((slot) => (
                         <button
                           key={slot.time}
