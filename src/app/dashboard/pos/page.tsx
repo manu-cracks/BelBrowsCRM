@@ -792,29 +792,14 @@ export default function PosPage() {
                               />
                             </button>
                           ) : (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (userRole === "admin") openEditProductModal(p);
-                              }}
-                              title={
-                                userRole === "admin"
-                                  ? "Clic para subir foto del producto"
-                                  : "Bel Brows"
-                              }
-                              className={`w-14 h-14 rounded-xl bg-gradient-to-br from-[#fffdfb] to-[#f4ece2] border border-[#e3d5c3] flex items-center justify-center p-1.5 shrink-0 ${
-                                userRole === "admin"
-                                  ? "hover:border-plum transition-transform hover:scale-105 cursor-pointer"
-                                  : "cursor-default"
-                              }`}
-                            >
+                            <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-[#fffdfb] to-[#f4ece2] border border-[#e3d5c3] flex items-center justify-center p-1.5 shrink-0">
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img
                                 src="/images/belbrows-logo-plum.png"
                                 alt="Bel Brows"
                                 className="w-full h-full object-contain opacity-80"
                               />
-                            </button>
+                            </div>
                           )}
                           <div className="min-w-0 flex-1 space-y-0.5">
                             <div className="font-medium text-sm text-ink leading-snug line-clamp-2">
@@ -1247,23 +1232,14 @@ export default function PosPage() {
                             />
                           </button>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (userRole === "admin") openEditProductModal(p);
-                            }}
-                            title={userRole === "admin" ? "Subir foto" : "Bel Brows"}
-                            className={`w-8 h-8 rounded-lg bg-[#faf5ee] border border-[#e3d5c3] flex items-center justify-center p-1 shrink-0 ${
-                              userRole === "admin" ? "hover:border-plum cursor-pointer" : "cursor-default"
-                            }`}
-                          >
+                          <div className="w-8 h-8 rounded-lg bg-[#faf5ee] border border-[#e3d5c3] flex items-center justify-center p-1 shrink-0">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
                               src="/images/belbrows-logo-plum.png"
                               alt="Bel Brows"
                               className="w-full h-full object-contain opacity-80"
                             />
-                          </button>
+                          </div>
                         )}
                         <span>{p.name}</span>
                       </div>
@@ -1791,19 +1767,6 @@ export default function PosPage() {
                   : formatSoles(previewProd.price_cents)}
               </div>
             </div>
-            {userRole === "admin" && (
-              <button
-                type="button"
-                onClick={() => {
-                  const target = previewProd;
-                  setPreviewProd(null);
-                  openEditProductModal(target);
-                }}
-                className="w-full py-2 rounded-xl bg-paper border border-[#c9b496] hover:border-plum text-xs font-medium text-plum cursor-pointer"
-              >
-                Editar producto / Cambiar foto
-              </button>
-            )}
           </div>
         </div>
       )}
