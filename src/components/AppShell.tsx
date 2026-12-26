@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   CalendarClock,
+  CalendarPlus,
   ShoppingBag,
   Wallet,
   FolderCog,
@@ -294,6 +295,15 @@ export function AppShell({
           </div>
 
           {renderClockPill()}
+
+          <Link
+            href="/dashboard/agenda?nueva=1"
+            onClick={onNavigate}
+            className="w-full py-2.5 px-3.5 rounded-2xl bg-gradient-to-b from-[#22a055] via-[#15803d] to-[#116530] hover:brightness-105 text-white text-xs font-semibold flex items-center justify-center gap-2 border border-emerald-300/70 shadow-[inset_0_1px_1px_rgba(255,255,255,0.45),0_8px_18px_-8px_rgba(21,128,61,0.55)] transition-all"
+          >
+            <CalendarPlus strokeWidth={1.8} className="w-4 h-4 shrink-0" />
+            <span>Nueva Cita</span>
+          </Link>
 
           <div className="space-y-2.5 pt-1">
             <div className="flex items-center gap-2 px-1.5">

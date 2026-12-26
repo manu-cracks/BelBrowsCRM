@@ -135,6 +135,18 @@ export default function AgendaPage() {
     loadAll(selectedDate);
   }, [selectedDate, loadAll]);
 
+  // Abrir modal automáticamente si viene desde el acceso rápido "+ Nueva Cita" del menú lateral
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("nueva") === "1") {
+      setShowNewModal(true);
+      params.delete("nueva");
+      const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
+      window.history.replaceState({}, "", nextUrl);
+    }
+  }, []);
+
   // Sincronizar fecha del modal al abrir y recargar disponibilidad si cambia la fecha dentro del modal
   useEffect(() => {
     if (!showNewModal) return;
@@ -1143,9 +1155,9 @@ export default function AgendaPage() {
         </div>
       )}
 
-      {/* Modal Nueva Cita — Rediseño 2 Columnas (Desktop) + 100% Responsivo (Móvil) */}
+      {/* Modal Nueva Cita — Barra lateral visible en desktop + 100% Responsivo en móvil */}
       {showNewModal && (
-        <div className="fixed inset-0 z-[60] bg-ink/45 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-6 lg:pl-[316px] lg:pr-8 overflow-y-auto">
+        <div className="fixed inset-0 lg:left-[292px] z-[60] bg-ink/40 backdrop-blur-sm flex items-start sm:items-center justify-center p-2.5 sm:p-5 lg:p-8 overflow-y-auto">
           <div className="p-[4px] rounded-[26px] bg-[#fffdfb]/95 border border-[#c9b496] shadow-2xl max-w-5xl w-full my-auto">
             <form
               onSubmit={handleCreateAppointment}
