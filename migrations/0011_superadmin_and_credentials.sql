@@ -25,6 +25,7 @@ FROM users;
 DROP TABLE users;
 ALTER TABLE users_new RENAME TO users;
 
+PRAGMA defer_foreign_keys = OFF;
 PRAGMA foreign_keys = ON;
 
 -- Actualizar cuenta Dueña / Administradora
