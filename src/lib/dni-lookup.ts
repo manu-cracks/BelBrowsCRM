@@ -74,8 +74,28 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 8000
 }
 
 async function queryApiPeru(dni: string, token: string, customUrl?: string): Promise<DniRecord | null> {
-  const url = (customUrl || "https://apiperu.dev/api/dni").trim();
+  const isApisPeruJwt =
+    (customUrl ? customUrl.includes("apisperu.com") : token.startsWith("eyJ") && token.split(".").length === 3);
+
   try {
+    if (isApisPeruJwt) {
+      const base = (customUrl || "https://dniruc.apisperu.com/api/v1/dni").replace(/\/+$/, "");
+      const targetUrl = base.includes("{dni}")
+        ? base.replace("{dni}", encodeURIComponent(dni))
+        : `${base}/${encodeURIComponent(dni)}`;
+      const sep = targetUrl.includes("?") ? "&" : "?";
+      const res = await fetchWithTimeout(`${targetUrl}${sep}token=${encodeURIComponent(token)}`, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+        },
+      });
+      if (!res.ok) return null;
+      const json = (await res.json().catch(() => null)) as Record<string, any> | null;
+      return json ? parseProviderPayload(dni, json, "apiperu") : null;
+    }
+
+    const url = (customUrl || "https://apiperu.dev/api/dni").trim();
     const res = await fetchWithTimeout(url, {
       method: "POST",
       headers: {
