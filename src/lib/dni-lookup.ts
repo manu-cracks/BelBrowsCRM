@@ -13,6 +13,28 @@ export interface DniRecord {
 
 const KV_PREFIX = "dni:pe:";
 const KV_TTL_SECONDS = 60 * 60 * 24 * 365; // 1 año renovable
+const KV_MISS_PREFIX = "dni:miss:pe:";
+const KV_MISS_TTL_SECONDS = 60 * 60 * 24; // 24 horas caché negativo
+
+const KNOWN_FAKE_DNIS = new Set([
+  "12345678",
+  "87654321",
+  "01234567",
+  "76543210",
+  "12341234",
+  "11223344",
+  "00000001",
+  "00000012",
+  "10000000",
+  "98765432",
+]);
+
+export function isLikelyFakeDni(dni: string): boolean {
+  if (/^(\d)\1{7}$/.test(dni)) return true; // 00000000 .. 99999999
+  if (KNOWN_FAKE_DNIS.has(dni)) return true;
+  if (/^(\d\d)\1{3}$/.test(dni)) return true; // 12121212, 01010101, etc.
+  return false;
+}
 
 export function toTitleCaseName(raw: string): string {
   return raw
@@ -118,8 +140,8 @@ async function queryRealtimeFallback(
   token: string,
   customUrl?: string
 ): Promise<DniRecord | null> {
-  // Por defecto compatible con apis.net.pe v2 / decolecta / factiliza (consulta en tiempo real)
-  const baseUrl = (customUrl || "https://api.apis.net.pe/v2/reniec/dni").trim();
+  // Por defecto usa Decolecta v1 (compatible tambien con apis.net.pe v2 / factiliza via DNI_FALLBACK_API_URL)
+  const baseUrl = (customUrl || "https://api.decolecta.com/v1/reniec/dni").trim();
   const targetUrl = baseUrl.includes("{dni}")
     ? baseUrl.replace("{dni}", encodeURIComponent(dni))
     : `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}numero=${encodeURIComponent(dni)}`;
@@ -171,6 +193,8 @@ export async function saveDniBackup(
     await kv.put(`${KV_PREFIX}${cleanDni}`, JSON.stringify(record), {
       expirationTtl: KV_TTL_SECONDS,
     });
+    // Si existía caché negativo de 24h para este DNI, se limpia de inmediato
+    await kv.delete(`${KV_MISS_PREFIX}${cleanDni}`);
   } catch {
     // Nunca bloquear el registro de citas si KV falla
   }
@@ -181,6 +205,12 @@ export async function lookupDniCascade(env: AppEnv, rawDni: string): Promise<Dni
   if (!/^\d{8}$/.test(numero)) {
     throw new AppError("Ingresa un DNI válido de 8 dígitos numéricos.", 400);
   }
+  if (isLikelyFakeDni(numero)) {
+    throw new AppError(
+      "El DNI ingresado parece una secuencia de prueba inválida. Verifica los 8 dígitos reales.",
+      400
+    );
+  }
 
   // CAPA 1: Respaldo propio del salón en Cloudflare KV (instantáneo, incluye registros manuales + celular)
   if (env.BELL_PRO_KV) {
@@ -189,8 +219,17 @@ export async function lookupDniCascade(env: AppEnv, rawDni: string): Promise<Dni
       if (cached && cached.nombres && cached.apellidos) {
         return { ...cached, cached: true };
       }
-    } catch {
-      // Continuar a proveedores externos
+      // Caché negativo de 24h: evita gastar créditos de API Perú / Decolecta en DNIs inexistentes repetidos
+      const negativeHit = await env.BELL_PRO_KV.get(`${KV_MISS_PREFIX}${numero}`);
+      if (negativeHit) {
+        throw new AppError(
+          "DNI no encontrado en consultas recientes. Verifica los dígitos o ingresa Nombres y Apellidos manualmente; al guardar la cita quedará registrado para futuras visitas.",
+          404
+        );
+      }
+    } catch (err) {
+      if (err instanceof AppError) throw err;
+      // Continuar a proveedores externos si KV falla
     }
   }
 
@@ -233,6 +272,17 @@ export async function lookupDniCascade(env: AppEnv, rawDni: string): Promise<Dni
     if (secondary) {
       await saveDniBackup(env.BELL_PRO_KV, { ...secondary, source: "realtime_fallback" });
       return { ...secondary, cached: false };
+    }
+  }
+
+  // Guardar caché negativo por 24h para proteger las cuotas (especialmente Decolecta 100/mes)
+  if (env.BELL_PRO_KV) {
+    try {
+      await env.BELL_PRO_KV.put(`${KV_MISS_PREFIX}${numero}`, "1", {
+        expirationTtl: KV_MISS_TTL_SECONDS,
+      });
+    } catch {
+      // Ignorar fallo de escritura de caché negativo
     }
   }
 
