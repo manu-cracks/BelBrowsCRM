@@ -100,6 +100,7 @@ export async function POST(request: Request) {
              weekday_entry_tolerance_min = ?, weekday_exit_tolerance_min = ?,
              sunday_entry_time = ?, sunday_exit_time = ?,
              sunday_entry_tolerance_min = ?, sunday_exit_tolerance_min = ?,
+             sunday_enabled = ?,
              updated_at = datetime('now')
          WHERE id = 1`
       )
@@ -111,7 +112,8 @@ export async function POST(request: Request) {
           body.sundayEntryTime,
           body.sundayExitTime,
           Number(body.sundayEntryToleranceMin),
-          Number(body.sundayExitToleranceMin)
+          Number(body.sundayExitToleranceMin),
+          body.sundayEnabled ? 1 : 0
         )
         .run();
       await invalidateKVKeys(env.BELL_PRO_KV, [KV_KEYS.ATTENDANCE_SETTINGS]);

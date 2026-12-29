@@ -126,6 +126,7 @@ export async function getCachedAttendanceSettings(env: AppEnv): Promise<Attendan
         sunday_exit_time: "20:00",
         sunday_entry_tolerance_min: 5,
         sunday_exit_tolerance_min: 10,
+        sunday_enabled: 0,
         updated_at: new Date().toISOString(),
       }
     );

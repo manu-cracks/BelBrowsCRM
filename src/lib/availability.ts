@@ -165,6 +165,9 @@ export function computeHalfHourAvailability(params: {
   } = params;
 
   const shift = getShiftForDate(attendanceSettings, dateStr);
+  if (shift.isClosed) {
+    return [];
+  }
   const allSlots = generateHalfHourSlots(shift.entryTime, shift.exitTime);
   const limaNow = getLimaNow();
   const isPastDate = dateStr < limaNow.dateStr;

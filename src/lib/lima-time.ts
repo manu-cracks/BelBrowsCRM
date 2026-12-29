@@ -64,9 +64,11 @@ export function getShiftForDate(
   exitTolerance: number;
   overtimeStartMinutes: number;
   officialShiftMinutes: number;
+  isClosed: boolean;
 } {
   const dayOfWeek = getDayOfWeekFromDate(dateStr);
   const isSunday = dayOfWeek === 0;
+  const isClosed = isSunday && Number(settings.sunday_enabled ?? 0) === 0;
 
   const entryTime = isSunday ? settings.sunday_entry_time : settings.weekday_entry_time;
   const exitTime = isSunday ? settings.sunday_exit_time : settings.weekday_exit_time;
@@ -96,8 +98,22 @@ export function getShiftForDate(
     entryTolerance,
     exitTolerance,
     overtimeStartMinutes,
-    officialShiftMinutes: Math.max(0, exitMinutes - entryMinutes),
+    officialShiftMinutes: isClosed ? 0 : Math.max(0, exitMinutes - entryMinutes),
+    isClosed,
   };
+}
+
+/** Devuelve el siguiente día laborable (saltando domingos si están deshabilitados). */
+export function getNextOpenDate(settings: AttendanceSettings, fromDateStr: string): string {
+  const d = new Date(`${fromDateStr}T12:00:00Z`);
+  for (let i = 0; i < 7; i++) {
+    const iso = d.toISOString().slice(0, 10);
+    if (!getShiftForDate(settings, iso).isClosed) {
+      return iso;
+    }
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return fromDateStr;
 }
 
 export function generateHalfHourSlots(openTime: string, closeTime: string): string[] {

@@ -29,7 +29,7 @@ import {
   isSpecialistBlockedOnDate,
 } from "@/lib/availability";
 import { calculateCardSurchargeCents, formatSoles, formatSolesExact, solesToCents } from "@/lib/finance-math";
-import { getLimaNow } from "@/lib/lima-time";
+import { getLimaNow, getNextOpenDate, getShiftForDate } from "@/lib/lima-time";
 import { ThermalTicketModal, type TicketPayload } from "@/components/ThermalTicketModal";
 import { ClientHistoryTab } from "@/components/ClientHistoryTab";
 import { isAdminRole } from "@/lib/types";
@@ -160,10 +160,36 @@ export default function AgendaPage() {
     }
   }, []);
 
-  // Sincronizar fecha del modal al abrir y recargar disponibilidad si cambia la fecha dentro del modal
+  // Control 24h por rol: Recepcionista solo puede agendar dentro del horario laboral vigente
+  const receptionScheduleBlock = useMemo(() => {
+    if (isAdminRole(userRole) || !attSettings) return null;
+    const lima = getLimaNow();
+    const todayShift = getShiftForDate(attSettings, lima.dateStr);
+    if (todayShift.isClosed) {
+      return "Hoy domingo el salón está cerrado. Solo la Gerente Administradora puede agendar citas las 24 horas.";
+    }
+    if (lima.totalMinutes < todayShift.entryMinutes || lima.totalMinutes > todayShift.exitMinutes) {
+      return `Registro de citas para recepción habilitado solo en horario laboral (${todayShift.entryTime}–${todayShift.exitTime}). Fuera de horario agenda la Gerente Administradora.`;
+    }
+    return null;
+  }, [userRole, attSettings]);
+
+  // Sincronizar fecha del modal al abrir: si hoy ya cerró (o es domingo apagado), saltar automáticamente al próximo día laborable
   useEffect(() => {
     if (!showNewModal) return;
-    setModalDate(selectedDate);
+    let initialDate = selectedDate;
+    if (attSettings) {
+      const lima = getLimaNow();
+      const shift = getShiftForDate(attSettings, initialDate);
+      if (shift.isClosed || (initialDate === lima.dateStr && lima.totalMinutes >= shift.exitMinutes)) {
+        const nextBase = new Date(`${initialDate}T12:00:00Z`);
+        if (initialDate === lima.dateStr && lima.totalMinutes >= shift.exitMinutes) {
+          nextBase.setUTCDate(nextBase.getUTCDate() + 1);
+        }
+        initialDate = getNextOpenDate(attSettings, nextBase.toISOString().slice(0, 10));
+      }
+    }
+    setModalDate(initialDate);
     setModalAppointments(appointments);
   }, [showNewModal, selectedDate, appointments]);
 
@@ -672,14 +698,23 @@ export default function AgendaPage() {
 
           <button
             type="button"
+            disabled={Boolean(receptionScheduleBlock)}
+            title={receptionScheduleBlock || "Registrar una nueva cita"}
             onClick={() => setShowNewModal(true)}
-            className="px-4 py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs flex items-center gap-1.5 cursor-pointer shadow-soft"
+            className="px-4 py-2.5 rounded-xl bg-plum hover:bg-plum-soft disabled:opacity-45 disabled:cursor-not-allowed text-paper font-medium text-xs flex items-center gap-1.5 cursor-pointer shadow-soft"
           >
             <Plus className="w-4 h-4" />
             <span>Nueva Cita</span>
           </button>
         </div>
       </div>
+
+      {receptionScheduleBlock && (
+        <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-xs text-amber-800 flex items-center gap-2">
+          <Clock className="w-4 h-4 shrink-0 text-amber-600" />
+          <span>{receptionScheduleBlock}</span>
+        </div>
+      )}
 
       {/* Selector de pestañas (solo visible para Dueña/Admin y Superadmin) */}
       {isAdminRole(userRole) && (
@@ -1003,8 +1038,9 @@ export default function AgendaPage() {
             </div>
             <button
               type="button"
+              disabled={Boolean(receptionScheduleBlock)}
               onClick={() => setShowNewModal(true)}
-              className="mt-1 px-4 py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs inline-flex items-center gap-1.5 cursor-pointer shadow-soft"
+              className="mt-1 px-4 py-2.5 rounded-xl bg-plum hover:bg-plum-soft disabled:opacity-45 disabled:cursor-not-allowed text-paper font-medium text-xs inline-flex items-center gap-1.5 cursor-pointer shadow-soft"
             >
               <Plus className="w-4 h-4" />
               Agendar cita
@@ -1703,6 +1739,11 @@ export default function AgendaPage() {
                       )}
                     </div>
 
+                    {availableSlots.length === 0 ? (
+                      <div className="rounded-xl bg-rose-50/70 border border-rose-200 px-3.5 py-3 text-xs text-rose-800">
+                        Los domingos están deshabilitados actualmente en Configuración. Selecciona otro día laborable arriba o habilita el horario de domingo en <strong>Catálogos y Config</strong>.
+                      </div>
+                    ) : (
                     <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 max-h-40 overflow-y-auto no-scrollbar p-0.5">
                       {availableSlots.map((slot) => (
                         <button
@@ -1723,6 +1764,7 @@ export default function AgendaPage() {
                         </button>
                       ))}
                     </div>
+                    )}
                   </div>
                 </div>
 

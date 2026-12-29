@@ -41,6 +41,7 @@ export interface AttendanceSettings {
   sunday_exit_time: string;
   sunday_entry_tolerance_min: number;
   sunday_exit_tolerance_min: number;
+  sunday_enabled?: number;
   updated_at: string;
 }
 

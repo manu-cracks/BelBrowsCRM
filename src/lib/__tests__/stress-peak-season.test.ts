@@ -52,6 +52,23 @@ describe("Estrés de Temporada Alta (Aglomeración 200+ operaciones sobre D1 SQL
     // Asegurar stock exacto de 50 unidades para la prueba de agotamiento
     await env.DB.prepare("UPDATE products SET stock = 50 WHERE id = ?").bind(prod.id).run();
 
+    // Verificar que por defecto los domingos están deshabilitados (2026-12-06 es domingo)
+    await expect(
+      op_registrar_cita_completa(env, ADMIN_USER, {
+        clientName: "Clienta Domingo",
+        clientPhone: "999000000",
+        appointmentDate: "2026-12-06",
+        startTime: "10:00",
+        modality: "cita_whatsapp",
+        initialPayment: { method: "efectivo", amountCents: Number(salonSrv.price_cents) },
+        services: [{ serviceId: salonSrv.id, specialistId: specs[0].id }],
+      })
+    ).rejects.toMatchObject({ status: 400 });
+
+    // Habilitar domingos temporalmente para simular 15 días pico consecutivos
+    await env.DB.prepare("UPDATE attendance_settings SET sunday_enabled = 1 WHERE id = 1").run();
+    await env.BELL_PRO_KV?.delete("cfg:attendance_settings:v1");
+
     // 1. Registrar 180 citas distribuidas en 15 días pico (12 citas/día sin solapar)
     let expectedAppointmentsCents = 0;
     let expectedCashCents = 0;

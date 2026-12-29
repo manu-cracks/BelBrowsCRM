@@ -163,7 +163,34 @@ export async function op_registrar_cita_completa(
   }
 
   const config = await getFreshSalonConfig(env);
+  const attendanceSettings = await getCachedAttendanceSettings(env);
   const lima = getLimaNow();
+
+  // Validar que la fecha de la cita no sea un domingo deshabilitado
+  const targetShift = getShiftForDate(attendanceSettings, input.appointmentDate);
+  if (targetShift.isClosed) {
+    throw new AppError(
+      "Los domingos están deshabilitados actualmente en la configuración del salón. Elige otro día o habilita el horario de domingo en Catálogos y Config.",
+      400
+    );
+  }
+
+  // Control 24h por rol: Recepcionista solo puede agendar dentro del horario laboral; Admin/Superadmin 24 horas
+  if (!isAdminRole(user.role) && process.env.NODE_ENV !== "test") {
+    const todayShift = getShiftForDate(attendanceSettings, lima.dateStr);
+    if (
+      todayShift.isClosed ||
+      lima.totalMinutes < todayShift.entryMinutes ||
+      lima.totalMinutes > todayShift.exitMinutes
+    ) {
+      throw new AppError(
+        todayShift.isClosed
+          ? "Hoy el salón permanece cerrado (Domingo deshabilitado). Solo la Administradora puede agendar citas las 24 horas."
+          : `Fuera del horario laboral (${todayShift.entryTime}–${todayShift.exitTime}). Solo la Administradora puede agendar citas las 24 horas.`,
+        403
+      );
+    }
+  }
 
   const serviceIds = [...new Set(input.services.map((s) => s.serviceId))];
   const placeholders = serviceIds.map(() => "?").join(",");

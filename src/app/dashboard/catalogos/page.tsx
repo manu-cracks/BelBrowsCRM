@@ -485,6 +485,7 @@ export default function CatalogosPage() {
           sundayExitTime: attSettings.sunday_exit_time,
           sundayEntryToleranceMin: attSettings.sunday_entry_tolerance_min,
           sundayExitToleranceMin: attSettings.sunday_exit_tolerance_min,
+          sundayEnabled: Number(attSettings.sunday_enabled ?? 0) === 1,
         }),
       });
     }
@@ -1282,8 +1283,48 @@ export default function CatalogosPage() {
             </div>
 
             <div className="p-4 rounded-xl bg-paper border border-line space-y-3">
-              <div className="font-medium text-plum-soft">Horario Domingos</div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-medium text-plum-soft">Horario Domingos</div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Number(attSettings.sunday_enabled ?? 0) === 1}
+                  onClick={() =>
+                    setAttSettings({
+                      ...attSettings,
+                      sunday_enabled: Number(attSettings.sunday_enabled ?? 0) === 1 ? 0 : 1,
+                    })
+                  }
+                  className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
+                    Number(attSettings.sunday_enabled ?? 0) === 1
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-300"
+                      : "bg-rose-50 text-rose-700 border-rose-200"
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      Number(attSettings.sunday_enabled ?? 0) === 1
+                        ? "bg-emerald-500"
+                        : "bg-rose-500"
+                    }`}
+                  />
+                  <span>
+                    {Number(attSettings.sunday_enabled ?? 0) === 1
+                      ? "Habilitado"
+                      : "Apagado (Cerrado)"}
+                  </span>
+                </button>
+              </div>
+              {Number(attSettings.sunday_enabled ?? 0) === 0 && (
+                <p className="text-[11px] text-sub">
+                  Los domingos están apagados por defecto. Activa este interruptor cuando decidan atender domingos.
+                </p>
+              )}
+              <div
+                className={`grid grid-cols-2 gap-3 transition-opacity ${
+                  Number(attSettings.sunday_enabled ?? 0) === 0 ? "opacity-50 pointer-events-none" : ""
+                }`}
+              >
                 <div>
                   <label className="text-[11px] text-sub block mb-1">Hora de entrada</label>
                   <input
