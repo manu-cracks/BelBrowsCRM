@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarOff, Camera, Copy, FolderTree, KeyRound, Pencil, Plus, Search, Settings, ShieldCheck, Trash2, Users } from "lucide-react";
+import { CalendarOff, Camera, Copy, Eye, EyeOff, FolderTree, KeyRound, Pencil, Plus, Search, Settings, ShieldCheck, Trash2, Users } from "lucide-react";
 import { formatSoles, solesToCents } from "@/lib/finance-math";
 import { getCategoryVisual } from "@/lib/category-theme";
 import { ToastBanner } from "@/components/ToastBanner";
@@ -28,6 +28,7 @@ export default function CatalogosPage() {
   const [staffAccounts, setStaffAccounts] = useState<Array<{ id: string; username: string; full_name: string; role: string }>>([]);
   const [resetUserId, setResetUserId] = useState("");
   const [resetPassword, setResetPassword] = useState("");
+  const [showResetPassword, setShowResetPassword] = useState(false);
   const [resetSaving, setResetSaving] = useState(false);
   const [categories, setCategories] = useState<ServiceCategory[]>([]);
   const [subcategories, setSubcategories] = useState<ServiceSubcategory[]>([]);
@@ -1482,14 +1483,29 @@ export default function CatalogosPage() {
               </div>
               <div>
                 <label className="text-sub block mb-1">Nueva contraseña (mín. 8 caracteres)</label>
-                <input
-                  type="password"
-                  minLength={8}
-                  value={resetPassword}
-                  onChange={(e) => setResetPassword(e.target.value)}
-                  placeholder="Ej. Recepcion2026!"
-                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-ink"
-                />
+                <div className="relative">
+                  <input
+                    type={showResetPassword ? "text" : "password"}
+                    minLength={8}
+                    value={resetPassword}
+                    onChange={(e) => setResetPassword(e.target.value)}
+                    placeholder="Ej. Recepcion2026!"
+                    className="w-full pl-3 pr-10 py-2 rounded-xl bg-paper border border-line text-ink"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowResetPassword((prev) => !prev)}
+                    aria-label={showResetPassword ? "Ocultar contraseña" : "Ver contraseña"}
+                    title={showResetPassword ? "Ocultar contraseña" : "Ver contraseña"}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-mute hover:text-plum transition cursor-pointer"
+                  >
+                    {showResetPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
               </div>
               <button
                 type="submit"
