@@ -9,6 +9,7 @@ import {
   Columns3,
   Copy,
   CreditCard,
+  History,
   List,
   MessageCircle,
   Plus,
@@ -30,6 +31,7 @@ import {
 import { formatSoles, solesToCents } from "@/lib/finance-math";
 import { getLimaNow } from "@/lib/lima-time";
 import { ThermalTicketModal, type TicketPayload } from "@/components/ThermalTicketModal";
+import { ClientHistoryTab } from "@/components/ClientHistoryTab";
 import { isAdminRole } from "@/lib/types";
 import type {
   AppointmentModality,
@@ -56,6 +58,9 @@ export default function AgendaPage() {
   const [appointments, setAppointments] = useState<AppointmentRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  // Pestaña superior (Historial de Clientes solo visible para admin y superadmin)
+  const [agendaTab, setAgendaTab] = useState<"agenda" | "clientes">("agenda");
 
   // Vista, buscador y filtros operativos de la Agenda
   const [viewMode, setViewMode] = useState<"lista" | "tablero">("lista");
@@ -606,54 +611,58 @@ export default function AgendaPage() {
             Agenda y Atención de Citas
           </h1>
           <p className="text-xs text-sub">
-            Bloques de 30 min · Cita WhatsApp o Sin Cita (Walk-in) · Prorrateo exacto en soles enteros
+            Bloques de 30 min · Cita Previa WhatsApp o Sin Cita · Prorrateo exacto en soles enteros
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center rounded-xl bg-card border border-line p-1 shadow-soft">
-            <button
-              type="button"
-              onClick={() => {
-                const d = new Date(`${selectedDate}T12:00:00Z`);
-                d.setUTCDate(d.getUTCDate() - 1);
-                setSelectedDate(d.toISOString().slice(0, 10));
-              }}
-              aria-label="Día anterior"
-              className="min-h-9 min-w-9 px-2.5 py-1 rounded-lg text-xs text-body hover:bg-lilac hover:text-plum cursor-pointer"
-            >
-              ←
-            </button>
-            <button
-              type="button"
-              onClick={() => setSelectedDate(getLimaNow().dateStr)}
-              className="min-h-9 px-3 py-1 rounded-lg text-xs font-medium text-plum hover:bg-lilac cursor-pointer"
-            >
-              Hoy
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const d = new Date(`${selectedDate}T12:00:00Z`);
-                d.setUTCDate(d.getUTCDate() + 1);
-                setSelectedDate(d.toISOString().slice(0, 10));
-              }}
-              aria-label="Día siguiente"
-              className="min-h-9 min-w-9 px-2.5 py-1 rounded-lg text-xs text-body hover:bg-lilac hover:text-plum cursor-pointer"
-            >
-              →
-            </button>
-          </div>
+          {agendaTab === "agenda" && (
+            <>
+              <div className="inline-flex items-center rounded-xl bg-card border border-line p-1 shadow-soft">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const d = new Date(`${selectedDate}T12:00:00Z`);
+                    d.setUTCDate(d.getUTCDate() - 1);
+                    setSelectedDate(d.toISOString().slice(0, 10));
+                  }}
+                  aria-label="Día anterior"
+                  className="min-h-9 min-w-9 px-2.5 py-1 rounded-lg text-xs text-body hover:bg-lilac hover:text-plum cursor-pointer"
+                >
+                  ←
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate(getLimaNow().dateStr)}
+                  className="min-h-9 px-3 py-1 rounded-lg text-xs font-medium text-plum hover:bg-lilac cursor-pointer"
+                >
+                  Hoy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const d = new Date(`${selectedDate}T12:00:00Z`);
+                    d.setUTCDate(d.getUTCDate() + 1);
+                    setSelectedDate(d.toISOString().slice(0, 10));
+                  }}
+                  aria-label="Día siguiente"
+                  className="min-h-9 min-w-9 px-2.5 py-1 rounded-lg text-xs text-body hover:bg-lilac hover:text-plum cursor-pointer"
+                >
+                  →
+                </button>
+              </div>
 
-          <div className="flex items-center gap-2 bg-card border border-line rounded-xl px-3 py-2 shadow-soft">
-            <Calendar className="w-4 h-4 text-plum" />
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="bg-transparent text-xs text-ink outline-none tabular-nums"
-            />
-          </div>
+              <div className="flex items-center gap-2 bg-card border border-line rounded-xl px-3 py-2 shadow-soft">
+                <Calendar className="w-4 h-4 text-plum" />
+                <input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  className="bg-transparent text-xs text-ink outline-none tabular-nums"
+                />
+              </div>
+            </>
+          )}
 
           <button
             type="button"
@@ -666,6 +675,36 @@ export default function AgendaPage() {
         </div>
       </div>
 
+      {/* Selector de pestañas (solo visible para Dueña/Admin y Superadmin) */}
+      {isAdminRole(userRole) && (
+        <div className="inline-flex items-center rounded-2xl bg-card border border-line p-1 shadow-soft">
+          <button
+            type="button"
+            onClick={() => setAgendaTab("agenda")}
+            className={`px-4 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+              agendaTab === "agenda"
+                ? "bg-plum text-paper shadow-soft"
+                : "text-body hover:text-plum hover:bg-lilac/60"
+            }`}
+          >
+            <Calendar className="w-3.5 h-3.5" />
+            <span>Agenda del Día</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setAgendaTab("clientes")}
+            className={`px-4 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+              agendaTab === "clientes"
+                ? "bg-plum text-paper shadow-soft"
+                : "text-body hover:text-plum hover:bg-lilac/60"
+            }`}
+          >
+            <History className="w-3.5 h-3.5" />
+            <span>Historial de Clientes</span>
+          </button>
+        </div>
+      )}
+
       {feedback && (
         <ToastBanner
           type={feedback.type}
@@ -674,6 +713,10 @@ export default function AgendaPage() {
         />
       )}
 
+      {agendaTab === "clientes" && isAdminRole(userRole) ? (
+        <ClientHistoryTab />
+      ) : (
+        <>
       {/* Franja Resumen Operativo del Día (doble marco champagne) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="p-[3px] rounded-2xl bg-[#fffdfb]/92 border border-[#c9b496] shadow-soft">
@@ -1157,6 +1200,8 @@ export default function AgendaPage() {
             </div>
           ))}
         </div>
+      )}
+        </>
       )}
 
       {/* Modal Nueva Cita — Barra lateral visible en desktop + 100% Responsivo en móvil */}
