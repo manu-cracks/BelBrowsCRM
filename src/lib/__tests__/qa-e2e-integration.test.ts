@@ -128,15 +128,6 @@ describe("QA Opción A — Batería Integral de 8 Módulos (SQLite D1 Real + 10 
       })
     ).rejects.toMatchObject({ status: 400 });
 
-    // Verificar que Tarjeta está deshabilitada (400)
-    await expect(
-      op_registrar_pago_cita(env, RECEPTION_USER, {
-        appointmentId: appt.id,
-        amountCents: remaining,
-        method: "tarjeta",
-      })
-    ).rejects.toMatchObject({ status: 400 });
-
     const updated = (await op_registrar_pago_cita(env, RECEPTION_USER, {
       appointmentId: appt.id,
       amountCents: remaining,
@@ -305,14 +296,21 @@ describe("QA Opción A — Batería Integral de 8 Módulos (SQLite D1 Real + 10 
       .bind(prod!.min_stock + 1, prod!.id)
       .run();
 
-    // Tarjeta rechazada en POS (400)
-    await expect(
-      op_procesar_venta_pos(env, RECEPTION_USER, {
-        clientName: "Clienta Tarjeta",
-        paymentMethod: "tarjeta",
-        items: [{ productId: prod!.id, quantity: 1, specialistId: spec!.id }],
-      })
-    ).rejects.toMatchObject({ status: 400 });
+    // Tarjeta habilitada en POS con recargo automático +3%
+    const cardSale = (await op_procesar_venta_pos(env, RECEPTION_USER, {
+      clientName: "Clienta Tarjeta",
+      paymentMethod: "tarjeta",
+      items: [{ productId: prod!.id, quantity: 1, specialistId: spec!.id }],
+    })) as any;
+    expect(cardSale.payment_method).toBe("tarjeta");
+    const cardNetBase = Number(cardSale.subtotal_cents) - Number(cardSale.discount_cents || 0);
+    expect(cardSale.card_surcharge_cents).toBe(Math.round((cardNetBase * 3) / 100));
+    expect(cardSale.total_charged_cents).toBe(cardNetBase + cardSale.card_surcharge_cents);
+
+    // Reponer 1 unidad de stock para probar la alerta de stock mínimo con venta Yape
+    await env.DB.prepare("UPDATE products SET stock = ?, in_shopping_list = 0 WHERE id = ?")
+      .bind(prod!.min_stock + 1, prod!.id)
+      .run();
 
     const sale = (await op_procesar_venta_pos(env, RECEPTION_USER, {
       clientName: "Clienta POS",
@@ -320,7 +318,7 @@ describe("QA Opción A — Batería Integral de 8 Módulos (SQLite D1 Real + 10 
       items: [{ productId: prod!.id, quantity: 1, specialistId: spec!.id }],
     })) as any;
 
-    expect(sale.ticket_number).toBe("TK-00001");
+    expect(sale.ticket_number).toBe("TK-00002");
     expect(sale.card_surcharge_cents).toBe(0);
 
     const updatedProd = await env.DB.prepare("SELECT stock, in_shopping_list FROM products WHERE id = ?")

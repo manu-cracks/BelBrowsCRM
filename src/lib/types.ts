@@ -6,7 +6,7 @@ export function isAdminRole(role?: string | null): boolean {
 export type BusinessUnit = "salon_spa" | "micropigmentacion";
 export type AppointmentModality = "cita_whatsapp" | "sin_cita";
 export type PaymentMethod = "efectivo" | "yape" | "tarjeta" | "mixto";
-export type ExpensePaymentMethod = "efectivo" | "yape";
+export type ExpensePaymentMethod = "efectivo" | "yape" | "tarjeta";
 export type PaymentStatus = "sin_pago" | "parcial" | "total";
 export type AppointmentStatus = "programada" | "en_atencion" | "completada" | "cancelada";
 export type AppointmentServiceStatus = "pendiente" | "en_curso" | "completada";

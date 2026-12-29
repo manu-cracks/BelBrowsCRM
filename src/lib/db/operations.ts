@@ -1,6 +1,7 @@
 import type { AppEnv } from "../cloudflare";
 import { AppError } from "../http-error";
 import {
+  calculateCardSurchargeCents,
   calculateServiceCommissionCents,
   distributeAdvanceStrictInteger,
   isWholeSolesCents,
@@ -32,7 +33,7 @@ import type {
   SessionUser,
 } from "../types";
 
-const ALLOWED_PAYMENT_METHODS = new Set<PaymentMethod>(["efectivo", "yape", "mixto"]);
+const ALLOWED_PAYMENT_METHODS = new Set<PaymentMethod>(["efectivo", "yape", "tarjeta", "mixto"]);
 const ALLOWED_MODALITIES = new Set<AppointmentModality>(["cita_whatsapp", "sin_cita"]);
 
 /** Lectura directa de D1 para operaciones financieras críticas (evita consistencia eventual de KV). */
@@ -64,54 +65,55 @@ function buildPaymentSplit(params: {
   const { method, baseAmountCents } = params;
   if (!ALLOWED_PAYMENT_METHODS.has(method)) {
     throw new AppError(
-      "Método de pago no habilitado. Solo se permite Efectivo, Yape o Mixto (Efectivo + Yape).",
-      400
-    );
-  }
-  if (Number(params.cardCents ?? 0) > 0) {
-    throw new AppError(
-      "El pago con tarjeta no está habilitado. Usa Efectivo, Yape o Mixto (Efectivo + Yape).",
+      "Método de pago no habilitado. Usa Efectivo, Yape, Tarjeta o Mixto.",
       400
     );
   }
 
   if (!isWholeSolesCents(baseAmountCents)) {
     throw new AppError(
-      "Los montos deben ingresarse en Soles enteros exactos, sin decimales.",
+      "Los montos base deben ingresarse en Soles enteros exactos, sin decimales.",
       400
     );
   }
 
   let cash = 0;
   let yape = 0;
+  let cardBase = 0;
 
   if (method === "efectivo") {
     cash = baseAmountCents;
   } else if (method === "yape") {
     yape = baseAmountCents;
+  } else if (method === "tarjeta") {
+    cardBase = baseAmountCents;
   } else {
     cash = Math.max(0, Math.round(params.cashCents ?? 0));
     yape = Math.max(0, Math.round(params.yapeCents ?? 0));
-    if (!isWholeSolesCents(cash) || !isWholeSolesCents(yape)) {
+    cardBase = Math.max(0, Math.round(params.cardCents ?? 0));
+    if (!isWholeSolesCents(cash) || !isWholeSolesCents(yape) || !isWholeSolesCents(cardBase)) {
       throw new AppError(
-        "En pago mixto, Efectivo y Yape deben ser números enteros en Soles, sin decimales.",
+        "En pago mixto, Efectivo, Yape y Tarjeta deben ser números enteros en Soles, sin decimales.",
         400
       );
     }
-    if (cash + yape !== baseAmountCents) {
+    if (cash + yape + cardBase !== baseAmountCents) {
       throw new AppError(
-        "En pago mixto, la suma de Efectivo + Yape debe igualar exactamente el monto a cobrar.",
+        "En pago mixto, la suma de Efectivo + Yape + Tarjeta debe igualar exactamente el monto base a cobrar.",
         400
       );
     }
   }
 
+  const cardSurchargeCents =
+    cardBase > 0 ? calculateCardSurchargeCents(cardBase, params.surchargePct) : 0;
+
   return {
     cashCents: cash,
     yapeCents: yape,
-    cardBaseCents: 0,
-    cardSurchargeCents: 0,
-    totalChargedCents: baseAmountCents,
+    cardBaseCents: cardBase,
+    cardSurchargeCents,
+    totalChargedCents: baseAmountCents + cardSurchargeCents,
   };
 }
 

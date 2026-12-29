@@ -22,7 +22,7 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import { formatSoles } from "@/lib/finance-math";
+import { formatSoles, formatSolesExact } from "@/lib/finance-math";
 import { getCategoryVisual } from "@/lib/category-theme";
 import { AnimatedSoles } from "@/components/AnimatedSoles";
 import { ToastBanner } from "@/components/ToastBanner";
@@ -529,7 +529,7 @@ export function DashboardClient({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             {/* Efectivo en Caja — Verde billete */}
             <div className="p-[3px] rounded-2xl border border-[#a9d7ba] bg-[#f4fcf6]">
               <div className="relative overflow-hidden rounded-[13px] border border-[#c6e8d2] bg-gradient-to-br from-[#f4fcf6] via-[#ecf9f0] to-[#e1f5e8] p-3.5 space-y-1.5 min-h-[86px]">
@@ -567,6 +567,32 @@ export function DashboardClient({
                 <div className="relative z-10 text-2xl font-semibold text-[#5b1a68] tabular-nums">
                   {formatSoles(summary.paymentBreakdown.yapeCents)}
                 </div>
+              </div>
+            </div>
+
+            {/* Tarjeta (+3%) — Azul POS */}
+            <div className="p-[3px] rounded-2xl border border-[#93c5fd] bg-[#f0f9ff]">
+              <div className="relative overflow-hidden rounded-[13px] border border-[#bae6fd] bg-gradient-to-br from-[#f0f9ff] via-[#e0f2fe] to-[#d6eeff] p-3.5 space-y-1.5 min-h-[86px]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/dash-card-sprig.png"
+                  alt=""
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0 right-0 w-16 h-auto mix-blend-multiply opacity-75"
+                />
+                <div className="relative z-10 flex items-center gap-2 text-xs font-semibold text-[#0369a1]">
+                  <Wallet className="w-4 h-4 text-[#0369a1]" />
+                  <span>Tarjeta (+3%)</span>
+                </div>
+                <div className="relative z-10 text-2xl font-semibold text-[#075985] tabular-nums">
+                  {formatSolesExact(summary.paymentBreakdown.tarjetaTotalCents)}
+                </div>
+                {summary.paymentBreakdown.tarjetaSurchargeCents > 0 && (
+                  <div className="relative z-10 text-[10px] text-[#0369a1] tabular-nums">
+                    Base {formatSoles(summary.paymentBreakdown.tarjetaBaseCents)} + Recargo{" "}
+                    {formatSolesExact(summary.paymentBreakdown.tarjetaSurchargeCents)}
+                  </div>
+                )}
               </div>
             </div>
           </div>

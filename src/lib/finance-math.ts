@@ -9,6 +9,20 @@ export function formatSoles(cents: number): string {
   })}`;
 }
 
+/**
+ * Formatea montos preservando céntimos exactos cuando existen (ej. recargo +3% de tarjeta: S/ 92.70),
+ * y sin decimales cuando el monto es exacto en soles enteros (ej. S/ 90).
+ */
+export function formatSolesExact(cents: number): string {
+  const safe = Number.isFinite(cents) ? Math.round(cents) : 0;
+  const hasDecimals = Math.abs(safe) % 100 !== 0;
+  const soles = safe / 100;
+  return `S/\u00A0${soles.toLocaleString("es-PE", {
+    minimumFractionDigits: hasDecimals ? 2 : 0,
+    maximumFractionDigits: hasDecimals ? 2 : 0,
+  })}`;
+}
+
 export function solesToCents(soles: number | string): number {
   const num = typeof soles === "string" ? parseFloat(soles) : soles;
   if (!Number.isFinite(num) || num < 0) return 0;

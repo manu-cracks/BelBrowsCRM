@@ -8,6 +8,7 @@ import {
   Boxes,
   CheckCircle2,
   Copy,
+  CreditCard,
   Download,
   ImagePlus,
   Minus,
@@ -22,7 +23,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { formatSoles, solesToCents } from "@/lib/finance-math";
+import { calculateCardSurchargeCents, formatSoles, formatSolesExact, solesToCents } from "@/lib/finance-math";
 import { renderProductBarcodeLabelDataUrl } from "@/lib/barcode-label";
 import { compressProductImageToWebp } from "@/lib/image-compress";
 import { ToastBanner } from "@/components/ToastBanner";
@@ -64,6 +65,7 @@ export default function PosPage() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("efectivo");
   const [mixCash, setMixCash] = useState("");
   const [mixYape, setMixYape] = useState("");
+  const [mixCard, setMixCard] = useState("");
   const [ticketModal, setTicketModal] = useState<TicketPayload | null>(null);
 
   // Modales Inventario
@@ -228,6 +230,7 @@ export default function PosPage() {
         paymentMethod,
         cashCents: solesToCents(mixCash),
         yapeCents: solesToCents(mixYape),
+        cardCents: solesToCents(mixCard),
         items: cart.map((c) => ({
           productId: c.product.id,
           quantity: c.quantity,
@@ -1077,8 +1080,8 @@ export default function PosPage() {
                   />
                 </div>
 
-                {/* 3 Botones directos con color semántico: Efectivo (Verde), Yape (Morado), Mixto (Ciruela) */}
-                <div className="grid grid-cols-3 gap-1.5">
+                {/* 4 Botones directos con color semántico: Efectivo, Yape, Tarjeta (+3%) y Mixto */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   <button
                     type="button"
                     onClick={() => setPaymentMethod("efectivo")}
@@ -1105,12 +1108,25 @@ export default function PosPage() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => setPaymentMethod("tarjeta")}
+                    className={`py-2 px-2 rounded-xl text-[11px] font-semibold flex items-center justify-center gap-1 border transition cursor-pointer ${
+                      paymentMethod === "tarjeta"
+                        ? "bg-[#0369a1] text-white border-[#0369a1] shadow-soft"
+                        : "bg-[#f0f9ff] text-[#0369a1] border-[#93c5fd]"
+                    }`}
+                  >
+                    <CreditCard className="w-3.5 h-3.5" />
+                    <span>Tarjeta +{Number(salonConfig?.card_surcharge_pct ?? 3)}%</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       setPaymentMethod("mixto");
                       const totalS = Math.round(netTotalCents / 100);
                       const half = Math.floor(totalS / 2);
                       setMixCash(String(half));
                       setMixYape(String(totalS - half));
+                      setMixCard("0");
                     }}
                     className={`py-2 px-2 rounded-xl text-[11px] font-semibold flex items-center justify-center gap-1 border transition cursor-pointer ${
                       paymentMethod === "mixto"
@@ -1123,9 +1139,9 @@ export default function PosPage() {
                 </div>
 
                 {paymentMethod === "mixto" && (
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-3 gap-2">
                     <div>
-                      <label className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#15803d] block mb-1">
+                      <label className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#15803d] block mb-1">
                         Efectivo (S/)
                       </label>
                       <input
@@ -1134,19 +1150,13 @@ export default function PosPage() {
                         step="1"
                         inputMode="numeric"
                         value={mixCash}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setMixCash(val);
-                          const totalS = Math.round(netTotalCents / 100);
-                          const cashNum = Math.max(0, Math.round(Number(val) || 0));
-                          setMixYape(String(Math.max(0, totalS - cashNum)));
-                        }}
-                        placeholder="Efectivo S/"
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-[#f4fcf6] border border-[#a9d7ba] text-[#14532d] font-medium"
+                        onChange={(e) => setMixCash(e.target.value)}
+                        placeholder="0"
+                        className="w-full px-2 py-1.5 rounded-lg bg-[#f4fcf6] border border-[#a9d7ba] text-[#14532d] font-medium"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#742284] block mb-1">
+                      <label className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#742284] block mb-1">
                         Yape (S/)
                       </label>
                       <input
@@ -1155,28 +1165,64 @@ export default function PosPage() {
                         step="1"
                         inputMode="numeric"
                         value={mixYape}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setMixYape(val);
-                          const totalS = Math.round(netTotalCents / 100);
-                          const yapeNum = Math.max(0, Math.round(Number(val) || 0));
-                          setMixCash(String(Math.max(0, totalS - yapeNum)));
-                        }}
-                        placeholder="Yape S/"
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-[#faf5fd] border border-[#cfaee6] text-[#5b1a68] font-medium"
+                        onChange={(e) => setMixYape(e.target.value)}
+                        placeholder="0"
+                        className="w-full px-2 py-1.5 rounded-lg bg-[#faf5fd] border border-[#cfaee6] text-[#5b1a68] font-medium"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#0369a1] block mb-1">
+                        Tarjeta (S/)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        inputMode="numeric"
+                        value={mixCard}
+                        onChange={(e) => setMixCard(e.target.value)}
+                        placeholder="0"
+                        className="w-full px-2 py-1.5 rounded-lg bg-[#f0f9ff] border border-[#93c5fd] text-[#075985] font-medium"
                       />
                     </div>
                   </div>
                 )}
 
-                <div className="flex justify-between text-body pt-1">
-                  <span>Total Neto:</span>
-                  <strong>{formatSoles(netTotalCents)}</strong>
-                </div>
-                <div className="flex justify-between text-sm font-semibold text-ink border-t border-[#e5dac9] pt-2">
-                  <span>Total a Cobrar:</span>
-                  <span className="text-[#15803d] tabular-nums">{formatSoles(netTotalCents)}</span>
-                </div>
+                {(() => {
+                  const cardPct = Number(salonConfig?.card_surcharge_pct ?? 3.0);
+                  const cardBase =
+                    paymentMethod === "tarjeta"
+                      ? netTotalCents
+                      : paymentMethod === "mixto"
+                        ? solesToCents(mixCard || "0")
+                        : 0;
+                  const surcharge = calculateCardSurchargeCents(cardBase, cardPct);
+                  const totalFinal = netTotalCents + surcharge;
+                  return (
+                    <>
+                      <div className="flex justify-between text-body pt-1">
+                        <span>Total Neto:</span>
+                        <strong>{formatSoles(netTotalCents)}</strong>
+                      </div>
+                      {surcharge > 0 && (
+                        <div className="flex justify-between text-xs text-[#0369a1] tabular-nums">
+                          <span>Recargo Tarjeta (+{cardPct}%):</span>
+                          <strong>+ {formatSolesExact(surcharge)}</strong>
+                        </div>
+                      )}
+                      <div className="flex justify-between text-sm font-semibold text-ink border-t border-[#e5dac9] pt-2">
+                        <span>Total a Cobrar:</span>
+                        <span
+                          className={`tabular-nums ${
+                            surcharge > 0 ? "text-[#0369a1]" : "text-[#15803d]"
+                          }`}
+                        >
+                          {formatSolesExact(totalFinal)}
+                        </span>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
 
               <button

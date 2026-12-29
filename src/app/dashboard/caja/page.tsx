@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Banknote, Copy, Plus, Search, Smartphone, Trash2, TrendingDown, X } from "lucide-react";
-import { formatSoles, solesToCents } from "@/lib/finance-math";
+import { Banknote, Copy, CreditCard, Plus, Search, Smartphone, Trash2, TrendingDown, X } from "lucide-react";
+import { calculateCardSurchargeCents, formatSoles, formatSolesExact, solesToCents } from "@/lib/finance-math";
 import { ToastBanner } from "@/components/ToastBanner";
 import { getLimaNow } from "@/lib/lima-time";
 import { isAdminRole, type ExpensePaymentMethod, type PeriodType, type UserRole } from "@/lib/types";
@@ -10,6 +10,7 @@ import { isAdminRole, type ExpensePaymentMethod, type PeriodType, type UserRole 
 const PAYMENT_METHOD_LABELS: Record<string, string> = {
   efectivo: "Efectivo",
   yape: "Yape",
+  tarjeta: "Tarjeta (+3%)",
   mixto: "Mixto",
 };
 
@@ -36,7 +37,7 @@ export default function CajaPage() {
 
   // Filtros del historial
   const [searchQuery, setSearchQuery] = useState("");
-  const [filterMethod, setFilterMethod] = useState<"todos" | "efectivo" | "yape">("todos");
+  const [filterMethod, setFilterMethod] = useState<"todos" | "efectivo" | "yape" | "tarjeta">("todos");
   const [filterStatus, setFilterStatus] = useState<"todos" | "ACTIVO" | "ANULADO">("todos");
   const [filterCategory, setFilterCategory] = useState<string>("todas");
 
@@ -377,11 +378,11 @@ export default function CajaPage() {
             </div>
             <div>
               <label className="text-[11px] text-sub block mb-1.5">Método de pago</label>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => setPaymentMethod("efectivo")}
-                  className={`py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border transition cursor-pointer ${
+                  className={`py-2 px-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 border transition cursor-pointer ${
                     paymentMethod === "efectivo"
                       ? "bg-[#15803d] text-white border-[#15803d] shadow-soft"
                       : "bg-[#f4fcf6] text-[#15803d] border-[#a9d7ba]"
@@ -393,7 +394,7 @@ export default function CajaPage() {
                 <button
                   type="button"
                   onClick={() => setPaymentMethod("yape")}
-                  className={`py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border transition cursor-pointer ${
+                  className={`py-2 px-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 border transition cursor-pointer ${
                     paymentMethod === "yape"
                       ? "bg-[#742284] text-white border-[#742284] shadow-soft"
                       : "bg-[#faf5fd] text-[#742284] border-[#cfaee6]"
@@ -402,7 +403,39 @@ export default function CajaPage() {
                   <Smartphone className="w-3.5 h-3.5" />
                   <span>Yape</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod("tarjeta")}
+                  className={`py-2 px-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 border transition cursor-pointer ${
+                    paymentMethod === "tarjeta"
+                      ? "bg-[#0369a1] text-white border-[#0369a1] shadow-soft"
+                      : "bg-[#f0f9ff] text-[#0369a1] border-[#93c5fd]"
+                  }`}
+                >
+                  <CreditCard className="w-3.5 h-3.5" />
+                  <span>Tarjeta +3%</span>
+                </button>
               </div>
+              {paymentMethod === "tarjeta" && solesToCents(amountSoles || "0") > 0 && (() => {
+                const base = solesToCents(amountSoles || "0");
+                const surcharge = calculateCardSurchargeCents(base, 3.0);
+                return (
+                  <div className="mt-2 rounded-xl bg-[#f0f9ff] border border-[#93c5fd] px-3 py-2 text-xs text-[#075985] space-y-0.5 tabular-nums">
+                    <div className="flex justify-between">
+                      <span>Base:</span>
+                      <strong>{formatSoles(base)}</strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Recargo Tarjeta (+3%):</span>
+                      <strong>+ {formatSolesExact(surcharge)}</strong>
+                    </div>
+                    <div className="flex justify-between border-t border-[#bae6fd] pt-1 font-bold text-[#0369a1]">
+                      <span>Total a registrar:</span>
+                      <span>{formatSolesExact(base + surcharge)}</span>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
             <button
               type="submit"
@@ -449,13 +482,14 @@ export default function CajaPage() {
               </select>
               <select
                 value={filterMethod}
-                onChange={(e) => setFilterMethod(e.target.value as "todos" | "efectivo" | "yape")}
+                onChange={(e) => setFilterMethod(e.target.value as "todos" | "efectivo" | "yape" | "tarjeta")}
                 aria-label="Filtrar método"
                 className="px-2.5 py-1.5 rounded-xl bg-paper border border-line text-xs text-ink"
               >
-                <option value="todos">Efectivo y Yape</option>
+                <option value="todos">Todos los métodos</option>
                 <option value="efectivo">Solo Efectivo</option>
                 <option value="yape">Solo Yape</option>
+                <option value="tarjeta">Solo Tarjeta (+3%)</option>
               </select>
               <select
                 value={filterStatus}
@@ -501,7 +535,9 @@ export default function CajaPage() {
                           className={`px-2 py-0.5 rounded-full font-semibold ${
                             exp.payment_method === "yape"
                               ? "bg-[#f4e9fb] text-[#742284]"
-                              : "bg-[#e7f7ed] text-[#15803d]"
+                              : exp.payment_method === "tarjeta"
+                                ? "bg-[#e0f2fe] text-[#0369a1]"
+                                : "bg-[#e7f7ed] text-[#15803d]"
                           }`}
                         >
                           {PAYMENT_METHOD_LABELS[exp.payment_method] ?? exp.payment_method}

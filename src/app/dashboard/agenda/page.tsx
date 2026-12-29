@@ -28,7 +28,7 @@ import {
   getSpecialistOccupancySummary,
   isSpecialistBlockedOnDate,
 } from "@/lib/availability";
-import { formatSoles, solesToCents } from "@/lib/finance-math";
+import { calculateCardSurchargeCents, formatSoles, formatSolesExact, solesToCents } from "@/lib/finance-math";
 import { getLimaNow } from "@/lib/lima-time";
 import { ThermalTicketModal, type TicketPayload } from "@/components/ThermalTicketModal";
 import { ClientHistoryTab } from "@/components/ClientHistoryTab";
@@ -91,6 +91,7 @@ export default function AgendaPage() {
   const [initialMethod, setInitialMethod] = useState<PaymentMethod>("yape");
   const [mixCash, setMixCash] = useState("");
   const [mixYape, setMixYape] = useState("");
+  const [mixCard, setMixCard] = useState("");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -100,6 +101,7 @@ export default function AgendaPage() {
   const [payMethod, setPayMethod] = useState<PaymentMethod>("efectivo");
   const [payMixCash, setPayMixCash] = useState("");
   const [payMixYape, setPayMixYape] = useState("");
+  const [payMixCard, setPayMixCard] = useState("");
 
   // Modal Solicitud Eliminación / Extorno
   const [delTarget, setDelTarget] = useState<{
@@ -377,10 +379,11 @@ export default function AgendaPage() {
     }
     const cashCents = solesToCents(mixCash || "0");
     const yapeCents = solesToCents(mixYape || "0");
-    if (initialMethod === "mixto" && cashCents + yapeCents !== initPayCents) {
+    const cardCents = solesToCents(mixCard || "0");
+    if (initialMethod === "mixto" && cashCents + yapeCents + cardCents !== initPayCents) {
       setFeedback({
         type: "err",
-        text: `En pago Mixto, Efectivo + Yape debe sumar exactamente ${formatSoles(initPayCents)}.`,
+        text: `En pago Mixto, Efectivo + Yape + Tarjeta debe sumar exactamente ${formatSoles(initPayCents)}.`,
       });
       return;
     }
@@ -413,6 +416,7 @@ export default function AgendaPage() {
             method: initialMethod,
             cashCents: initialMethod === "mixto" ? cashCents : 0,
             yapeCents: initialMethod === "mixto" ? yapeCents : 0,
+            cardCents: initialMethod === "mixto" ? cardCents : 0,
           },
         }),
       });
@@ -433,6 +437,7 @@ export default function AgendaPage() {
       setInitialPaySoles("");
       setMixCash("");
       setMixYape("");
+      setMixCard("");
       setNotes("");
       setFeedback({ type: "ok", text: `Cita confirmada para el ${modalDate}.` });
       if (modalDate !== selectedDate) {
@@ -463,6 +468,7 @@ export default function AgendaPage() {
           method: payMethod,
           cashCents: solesToCents(payMixCash || "0"),
           yapeCents: solesToCents(payMixYape || "0"),
+          cardCents: solesToCents(payMixCard || "0"),
         }),
       });
       const data = (await res.json()) as { error?: string };
@@ -1841,103 +1847,147 @@ export default function AgendaPage() {
                       </div>
                     )}
 
-                    {/* 3 Botones Efecto Cristal / Espejo */}
-                    <div className="space-y-1.5">
-                      <label className="text-[11px] font-medium text-sub block">
-                        Medio de pago ({paymentType === "completo" ? "Pago Completo" : "Adelanto"})
-                      </label>
-                      <div className="grid grid-cols-3 gap-2 text-xs">
-                        <button
-                          type="button"
-                          onClick={() => setInitialMethod("efectivo")}
-                          className={`relative overflow-hidden py-2.5 px-2 rounded-xl font-semibold transition-all cursor-pointer backdrop-blur-sm ${
-                            initialMethod === "efectivo"
-                              ? "bg-gradient-to-b from-[#22a055] via-[#15803d] to-[#116530] text-white border border-emerald-300/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.55),0_8px_18px_-6px_rgba(21,128,61,0.55)] scale-[1.01]"
-                              : "bg-gradient-to-b from-[#f4fcf6] to-[#e4f6ea] text-[#14532d] border border-[#a9d7ba] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] hover:border-[#15803d]"
-                          }`}
-                        >
-                          <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
-                          <span className="relative z-10">Efectivo</span>
-                        </button>
+                    {/* 4 Botones Efecto Cristal / Espejo: Efectivo, Yape, Tarjeta (+3%) y Mixto */}
+                    {(() => {
+                      const cardPct = Number(salonConfig?.card_surcharge_pct ?? 3.0);
+                      const cardBase =
+                        initialMethod === "tarjeta"
+                          ? initPayCents
+                          : initialMethod === "mixto"
+                            ? solesToCents(mixCard || "0")
+                            : 0;
+                      const cardSurcharge = calculateCardSurchargeCents(cardBase, cardPct);
+                      const totalToCharge = initPayCents + cardSurcharge;
+                      return (
+                        <>
+                          <div className="space-y-1.5">
+                            <label className="text-[11px] font-medium text-sub block">
+                              Medio de pago ({paymentType === "completo" ? "Pago Completo" : "Adelanto"})
+                            </label>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                              <button
+                                type="button"
+                                onClick={() => setInitialMethod("efectivo")}
+                                className={`relative overflow-hidden py-2.5 px-2 rounded-xl font-semibold transition-all cursor-pointer backdrop-blur-sm ${
+                                  initialMethod === "efectivo"
+                                    ? "bg-gradient-to-b from-[#22a055] via-[#15803d] to-[#116530] text-white border border-emerald-300/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.55),0_8px_18px_-6px_rgba(21,128,61,0.55)] scale-[1.01]"
+                                    : "bg-gradient-to-b from-[#f4fcf6] to-[#e4f6ea] text-[#14532d] border border-[#a9d7ba] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] hover:border-[#15803d]"
+                                }`}
+                              >
+                                <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+                                <span className="relative z-10">Efectivo</span>
+                              </button>
 
-                        <button
-                          type="button"
-                          onClick={() => setInitialMethod("yape")}
-                          className={`relative overflow-hidden py-2.5 px-2 rounded-xl font-semibold transition-all cursor-pointer backdrop-blur-sm ${
-                            initialMethod === "yape"
-                              ? "bg-gradient-to-b from-[#9434a8] via-[#742284] to-[#571763] text-white border border-purple-300/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.55),0_8px_18px_-6px_rgba(116,34,132,0.58)] scale-[1.01]"
-                              : "bg-gradient-to-b from-[#faf5fd] to-[#f0e3f7] text-[#5b1a68] border border-[#cfaee6] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] hover:border-[#742284]"
-                          }`}
-                        >
-                          <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
-                          <span className="relative z-10">Yape</span>
-                        </button>
+                              <button
+                                type="button"
+                                onClick={() => setInitialMethod("yape")}
+                                className={`relative overflow-hidden py-2.5 px-2 rounded-xl font-semibold transition-all cursor-pointer backdrop-blur-sm ${
+                                  initialMethod === "yape"
+                                    ? "bg-gradient-to-b from-[#9434a8] via-[#742284] to-[#571763] text-white border border-purple-300/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.55),0_8px_18px_-6px_rgba(116,34,132,0.58)] scale-[1.01]"
+                                    : "bg-gradient-to-b from-[#faf5fd] to-[#f0e3f7] text-[#5b1a68] border border-[#cfaee6] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] hover:border-[#742284]"
+                                }`}
+                              >
+                                <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+                                <span className="relative z-10">Yape</span>
+                              </button>
 
-                        <button
-                          type="button"
-                          onClick={() => setInitialMethod("mixto")}
-                          className={`relative overflow-hidden py-2.5 px-2 rounded-xl font-semibold transition-all cursor-pointer backdrop-blur-sm ${
-                            initialMethod === "mixto"
-                              ? "bg-gradient-to-r from-[#15803d] via-[#455161] to-[#742284] text-white border border-white/60 shadow-[inset_0_1px_1px_rgba(255,255,255,0.5),0_8px_18px_-6px_rgba(75,46,82,0.55)] scale-[1.01]"
-                              : "bg-gradient-to-r from-[#eefaf2] via-[#f8f5fb] to-[#f4e8fa] text-ink border border-[#cbb8d4] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] hover:border-plum"
-                          }`}
-                        >
-                          <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
-                          <span className="relative z-10">Mixto</span>
-                        </button>
-                      </div>
-                    </div>
+                              <button
+                                type="button"
+                                onClick={() => setInitialMethod("tarjeta")}
+                                className={`relative overflow-hidden py-2.5 px-2 rounded-xl font-semibold transition-all cursor-pointer backdrop-blur-sm ${
+                                  initialMethod === "tarjeta"
+                                    ? "bg-gradient-to-b from-[#0284c7] via-[#0369a1] to-[#075985] text-white border border-sky-300/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.55),0_8px_18px_-6px_rgba(3,105,161,0.55)] scale-[1.01]"
+                                    : "bg-gradient-to-b from-[#f0f9ff] to-[#e0f2fe] text-[#075985] border border-[#93c5fd] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] hover:border-[#0284c7]"
+                                }`}
+                              >
+                                <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+                                <span className="relative z-10">Tarjeta +{cardPct}%</span>
+                              </button>
 
-                    {initialMethod === "mixto" && (
-                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-line">
-                        <div>
-                          <label className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#15803d] block mb-1">
-                            Efectivo (S/)
-                          </label>
-                          <input
-                            type="number"
-                            min="0"
-                            step="1"
-                            inputMode="numeric"
-                            value={mixCash}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setMixCash(val);
-                              const totalSoles = Math.round(initPayCents / 100);
-                              const cashNum = Math.max(0, Math.round(Number(val) || 0));
-                              setMixYape(
-                                val === "" ? "" : String(Math.max(0, totalSoles - cashNum))
-                              );
-                            }}
-                            placeholder="Ej. 30"
-                            className="w-full px-3 py-1.5 rounded-lg bg-[#f4fcf6] border border-[#a9d7ba] text-xs text-[#14532d] font-medium"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#742284] block mb-1">
-                            Yape (S/)
-                          </label>
-                          <input
-                            type="number"
-                            min="0"
-                            step="1"
-                            inputMode="numeric"
-                            value={mixYape}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setMixYape(val);
-                              const totalSoles = Math.round(initPayCents / 100);
-                              const yapeNum = Math.max(0, Math.round(Number(val) || 0));
-                              setMixCash(
-                                val === "" ? "" : String(Math.max(0, totalSoles - yapeNum))
-                              );
-                            }}
-                            placeholder="Ej. 20"
-                            className="w-full px-3 py-1.5 rounded-lg bg-[#faf5fd] border border-[#cfaee6] text-xs text-[#5b1a68] font-medium"
-                          />
-                        </div>
-                      </div>
-                    )}
+                              <button
+                                type="button"
+                                onClick={() => setInitialMethod("mixto")}
+                                className={`relative overflow-hidden py-2.5 px-2 rounded-xl font-semibold transition-all cursor-pointer backdrop-blur-sm ${
+                                  initialMethod === "mixto"
+                                    ? "bg-gradient-to-r from-[#15803d] via-[#0369a1] to-[#742284] text-white border border-white/60 shadow-[inset_0_1px_1px_rgba(255,255,255,0.5),0_8px_18px_-6px_rgba(75,46,82,0.55)] scale-[1.01]"
+                                    : "bg-gradient-to-r from-[#eefaf2] via-[#f0f9ff] to-[#f4e8fa] text-ink border border-[#cbb8d4] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] hover:border-plum"
+                                }`}
+                              >
+                                <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+                                <span className="relative z-10">Mixto</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          {initialMethod === "mixto" && (
+                            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-line">
+                              <div>
+                                <label className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#15803d] block mb-1">
+                                  Efectivo (S/)
+                                </label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  inputMode="numeric"
+                                  value={mixCash}
+                                  onChange={(e) => setMixCash(e.target.value)}
+                                  placeholder="Ej. 30"
+                                  className="w-full px-2.5 py-1.5 rounded-lg bg-[#f4fcf6] border border-[#a9d7ba] text-xs text-[#14532d] font-medium"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#742284] block mb-1">
+                                  Yape (S/)
+                                </label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  inputMode="numeric"
+                                  value={mixYape}
+                                  onChange={(e) => setMixYape(e.target.value)}
+                                  placeholder="Ej. 20"
+                                  className="w-full px-2.5 py-1.5 rounded-lg bg-[#faf5fd] border border-[#cfaee6] text-xs text-[#5b1a68] font-medium"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#0369a1] block mb-1">
+                                  Tarjeta (S/)
+                                </label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  inputMode="numeric"
+                                  value={mixCard}
+                                  onChange={(e) => setMixCard(e.target.value)}
+                                  placeholder="Ej. 40"
+                                  className="w-full px-2.5 py-1.5 rounded-lg bg-[#f0f9ff] border border-[#93c5fd] text-xs text-[#075985] font-medium"
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          {cardSurcharge > 0 && (
+                            <div className="rounded-xl bg-[#f0f9ff] border border-[#93c5fd] px-3 py-2 text-xs text-[#075985] space-y-0.5 tabular-nums">
+                              <div className="flex justify-between">
+                                <span>Monto base:</span>
+                                <strong>{formatSoles(initPayCents)}</strong>
+                              </div>
+                              <div className="flex justify-between">
+                                <span>Recargo Tarjeta (+{cardPct}%):</span>
+                                <strong>+ {formatSolesExact(cardSurcharge)}</strong>
+                              </div>
+                              <div className="flex justify-between border-t border-[#bae6fd] pt-1 text-sm font-bold text-[#0369a1]">
+                                <span>Total a cobrar:</span>
+                                <span>{formatSolesExact(totalToCharge)}</span>
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
 
                   <input
@@ -1948,17 +1998,29 @@ export default function AgendaPage() {
                     className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
                   />
 
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="w-full py-3 rounded-xl bg-plum hover:bg-plum-soft disabled:opacity-60 text-paper font-semibold text-sm shadow-soft cursor-pointer"
-                  >
-                    {submitting
-                      ? "Guardando cita..."
-                      : initPayCents > 0
-                        ? `Confirmar Cita · Cobrar ${formatSoles(initPayCents)}`
-                        : "Confirmar y Registrar Cita"}
-                  </button>
+                  {(() => {
+                    const cardPct = Number(salonConfig?.card_surcharge_pct ?? 3.0);
+                    const cardBase =
+                      initialMethod === "tarjeta"
+                        ? initPayCents
+                        : initialMethod === "mixto"
+                          ? solesToCents(mixCard || "0")
+                          : 0;
+                    const totalBtn = initPayCents + calculateCardSurchargeCents(cardBase, cardPct);
+                    return (
+                      <button
+                        type="submit"
+                        disabled={submitting}
+                        className="w-full py-3 rounded-xl bg-plum hover:bg-plum-soft disabled:opacity-60 text-paper font-semibold text-sm shadow-soft cursor-pointer"
+                      >
+                        {submitting
+                          ? "Guardando cita..."
+                          : initPayCents > 0
+                            ? `Confirmar Cita · Cobrar ${formatSolesExact(totalBtn)}`
+                            : "Confirmar y Registrar Cita"}
+                      </button>
+                    );
+                  })()}
                 </div>
               </div>
             </form>
@@ -2009,14 +2071,17 @@ export default function AgendaPage() {
                 >
                   <option value="efectivo">Efectivo</option>
                   <option value="yape">Yape</option>
-                  <option value="mixto">Mixto (Efectivo + Yape)</option>
+                  <option value="tarjeta">
+                    Tarjeta (+{Number(salonConfig?.card_surcharge_pct ?? 3)}%)
+                  </option>
+                  <option value="mixto">Mixto (Efectivo / Yape / Tarjeta)</option>
                 </select>
               </div>
 
               {payMethod === "mixto" && (
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <label className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#15803d] block mb-1">
+                    <label className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#15803d] block mb-1">
                       Efectivo (S/)
                     </label>
                     <input
@@ -2025,19 +2090,13 @@ export default function AgendaPage() {
                       step="1"
                       inputMode="numeric"
                       value={payMixCash}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setPayMixCash(val);
-                        const totalSoles = Math.max(0, Math.round(Number(payAmountSoles) || 0));
-                        const cashNum = Math.max(0, Math.round(Number(val) || 0));
-                        setPayMixYape(String(Math.max(0, totalSoles - cashNum)));
-                      }}
-                      placeholder="Efectivo S/"
+                      onChange={(e) => setPayMixCash(e.target.value)}
+                      placeholder="0"
                       className="w-full px-2.5 py-1.5 rounded-lg bg-[#f4fcf6] border border-[#a9d7ba] text-xs text-[#14532d] font-medium"
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#742284] block mb-1">
+                    <label className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#742284] block mb-1">
                       Yape (S/)
                     </label>
                     <input
@@ -2046,27 +2105,78 @@ export default function AgendaPage() {
                       step="1"
                       inputMode="numeric"
                       value={payMixYape}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setPayMixYape(val);
-                        const totalSoles = Math.max(0, Math.round(Number(payAmountSoles) || 0));
-                        const yapeNum = Math.max(0, Math.round(Number(val) || 0));
-                        setPayMixCash(String(Math.max(0, totalSoles - yapeNum)));
-                      }}
-                      placeholder="Yape S/"
+                      onChange={(e) => setPayMixYape(e.target.value)}
+                      placeholder="0"
                       className="w-full px-2.5 py-1.5 rounded-lg bg-[#faf5fd] border border-[#cfaee6] text-xs text-[#5b1a68] font-medium"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#0369a1] block mb-1">
+                      Tarjeta (S/)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      inputMode="numeric"
+                      value={payMixCard}
+                      onChange={(e) => setPayMixCard(e.target.value)}
+                      placeholder="0"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#f0f9ff] border border-[#93c5fd] text-xs text-[#075985] font-medium"
                     />
                   </div>
                 </div>
               )}
+
+              {(() => {
+                const base = solesToCents(payAmountSoles || "0");
+                const cardPct = Number(salonConfig?.card_surcharge_pct ?? 3.0);
+                const cardBase =
+                  payMethod === "tarjeta"
+                    ? base
+                    : payMethod === "mixto"
+                      ? solesToCents(payMixCard || "0")
+                      : 0;
+                const surcharge = calculateCardSurchargeCents(cardBase, cardPct);
+                if (surcharge <= 0) return null;
+                return (
+                  <div className="rounded-xl bg-[#f0f9ff] border border-[#93c5fd] px-3 py-2 text-xs text-[#075985] space-y-0.5 tabular-nums">
+                    <div className="flex justify-between">
+                      <span>Monto neto:</span>
+                      <strong>{formatSoles(base)}</strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Recargo Tarjeta (+{cardPct}%):</span>
+                      <strong>+ {formatSolesExact(surcharge)}</strong>
+                    </div>
+                    <div className="flex justify-between border-t border-[#bae6fd] pt-1 text-sm font-bold text-[#0369a1]">
+                      <span>Total a cobrar en POS:</span>
+                      <span>{formatSolesExact(base + surcharge)}</span>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
-            <button
-              type="submit"
-              className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-paper font-medium text-sm cursor-pointer"
-            >
-              Confirmar Cobro
-            </button>
+            {(() => {
+              const base = solesToCents(payAmountSoles || "0");
+              const cardPct = Number(salonConfig?.card_surcharge_pct ?? 3.0);
+              const cardBase =
+                payMethod === "tarjeta"
+                  ? base
+                  : payMethod === "mixto"
+                    ? solesToCents(payMixCard || "0")
+                    : 0;
+              const total = base + calculateCardSurchargeCents(cardBase, cardPct);
+              return (
+                <button
+                  type="submit"
+                  className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-paper font-medium text-sm cursor-pointer"
+                >
+                  {base > 0 ? `Confirmar Cobro · ${formatSolesExact(total)}` : "Confirmar Cobro"}
+                </button>
+              );
+            })()}
           </form>
         </div>
       )}

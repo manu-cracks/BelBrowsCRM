@@ -2,13 +2,13 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { getAppEnv } from "@/lib/cloudflare";
 import { recordAuditLog } from "@/lib/audit";
-import { isWholeSolesCents } from "@/lib/finance-math";
+import { calculateCardSurchargeCents, isWholeSolesCents } from "@/lib/finance-math";
 import { AppError, handleApiError } from "@/lib/http-error";
 import { invalidateDashboardCache } from "@/lib/kv-cache";
 import { getLimaNow, isValidIsoDate, resolvePeriodRange } from "@/lib/lima-time";
 import { isAdminRole, type ExpensePaymentMethod, type PeriodType } from "@/lib/types";
 
-const ALLOWED_EXPENSE_METHODS = new Set<ExpensePaymentMethod>(["efectivo", "yape"]);
+const ALLOWED_EXPENSE_METHODS = new Set<ExpensePaymentMethod>(["efectivo", "yape", "tarjeta"]);
 
 export async function GET(request: Request) {
   try {
@@ -56,7 +56,7 @@ export async function POST(request: Request) {
       const rawMethod = String(body.paymentMethod ?? "efectivo").trim().toLowerCase();
       if (!ALLOWED_EXPENSE_METHODS.has(rawMethod as ExpensePaymentMethod)) {
         throw new AppError(
-          "Método de pago no válido para egresos. Solo se permite Efectivo o Yape.",
+          "Método de pago no válido para egresos. Solo se permite Efectivo, Yape o Tarjeta.",
           400
         );
       }
@@ -70,8 +70,18 @@ export async function POST(request: Request) {
         throw new AppError("Descripción y monto mayor a cero son obligatorios.", 400);
       }
       if (!isWholeSolesCents(amountCents)) {
-        throw new AppError("El monto del egreso debe ser un número entero en Soles, sin decimales.", 400);
+        throw new AppError("El monto base del egreso debe ser un número entero en Soles, sin decimales.", 400);
       }
+
+      // Si el egreso se paga con tarjeta, aplicamos automáticamente el recargo configurado (3% por defecto)
+      let surchargeCents = 0;
+      if (paymentMethod === "tarjeta") {
+        const cfg = await env.DB.prepare("SELECT card_surcharge_pct FROM salon_config WHERE id = 1")
+          .first<{ card_surcharge_pct: number }>();
+        const pct = Number(cfg?.card_surcharge_pct ?? 3.0);
+        surchargeCents = calculateCardSurchargeCents(amountCents, pct);
+      }
+      const finalAmountCents = amountCents + surchargeCents;
 
       const id = `exp-${crypto.randomUUID()}`;
       await env.DB.prepare(
@@ -80,7 +90,7 @@ export async function POST(request: Request) {
           status, registered_by, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, 'ACTIVO', ?, ?)`
       )
-        .bind(id, rawDate, category, description, amountCents, paymentMethod, user.id, lima.isoLima)
+        .bind(id, rawDate, category, description, finalAmountCents, paymentMethod, user.id, lima.isoLima)
         .run();
 
       await recordAuditLog(env.DB, {
@@ -88,7 +98,7 @@ export async function POST(request: Request) {
         action: "expenses.create",
         entityType: "expenses",
         entityId: id,
-        details: { amountCents, paymentMethod, category },
+        details: { baseAmountCents: amountCents, surchargeCents, amountCents: finalAmountCents, paymentMethod, category },
         request,
       });
 
