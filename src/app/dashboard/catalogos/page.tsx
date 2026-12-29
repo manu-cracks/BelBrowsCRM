@@ -53,7 +53,10 @@ export default function CatalogosPage() {
   const [srvSearch, setSrvSearch] = useState("");
   const [srvFilter, setSrvFilter] = useState<string>("todos");
 
-  // Form Especialista
+  // Form Especialista (crear o editar — solo Admin/Superadmin)
+  const [editingEspId, setEditingEspId] = useState<string | null>(null);
+  const [editingEspQr, setEditingEspQr] = useState<string | null>(null);
+  const [editingEspActive, setEditingEspActive] = useState<number>(1);
   const [espName, setEspName] = useState("");
   const [espSpecialty, setEspSpecialty] = useState("Pestañas & Spa");
   const [espPhone, setEspPhone] = useState("");
@@ -230,14 +233,44 @@ export default function CatalogosPage() {
     }
   };
 
+  const startEditSpecialist = (sp: SpecialistRecord) => {
+    setEditingEspId(sp.id);
+    setEditingEspQr(sp.qr_code);
+    setEditingEspActive(sp.is_active ?? 1);
+    setEspName(sp.full_name);
+    setEspSpecialty(sp.specialty);
+    setEspPhone(sp.phone || "");
+    setEspRotation(String(sp.rotation_order ?? 1));
+    const currentCatIds = skills
+      .filter((sk) => sk.specialist_id === sp.id && sk.category_id)
+      .map((sk) => sk.category_id as string);
+    setEspCatIds(currentCatIds);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const resetSpecialistForm = () => {
+    setEditingEspId(null);
+    setEditingEspQr(null);
+    setEditingEspActive(1);
+    setEspName("");
+    setEspSpecialty("Pestañas & Spa");
+    setEspPhone("");
+    setEspRotation("1");
+    setEspCatIds([]);
+  };
+
   const handleSaveSpecialist = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
+    const isEditing = Boolean(editingEspId);
     const res = await fetch("/api/catalogs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "upsert_specialist",
+        id: editingEspId || undefined,
+        qrCode: editingEspQr || undefined,
+        isActive: editingEspActive,
         fullName: espName,
         specialty: espSpecialty,
         phone: espPhone,
@@ -250,12 +283,12 @@ export default function CatalogosPage() {
       setFeedback({ type: "err", text: data.error || "Error guardando especialista." });
       return;
     }
-    setEspName("");
-    setEspPhone("");
-    setEspCatIds([]);
+    resetSpecialistForm();
     setFeedback({
       type: "ok",
-      text: `Especialista registrada con QR ${data.qrCode} (caché KV actualizada).`,
+      text: isEditing
+        ? `Datos y habilidades de especialista actualizados (QR ${data.qrCode} conservado).`
+        : `Especialista registrada con QR ${data.qrCode} (caché KV actualizada).`,
     });
     loadCatalogs();
   };
@@ -720,7 +753,20 @@ export default function CatalogosPage() {
               onSubmit={handleSaveSpecialist}
               className="bg-card border border-line rounded-2xl p-5 space-y-3 shadow-soft"
             >
-              <h2 className="text-[11px] font-medium uppercase tracking-[0.22em] text-ink">Nueva Especialista (Sin Login)</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[11px] font-medium uppercase tracking-[0.22em] text-ink">
+                  {editingEspId ? "Editar Especialista" : "Nueva Especialista (Sin Login)"}
+                </h2>
+                {editingEspId && (
+                  <button
+                    type="button"
+                    onClick={resetSpecialistForm}
+                    className="text-[11px] text-sub hover:text-plum underline cursor-pointer"
+                  >
+                    Cancelar edición
+                  </button>
+                )}
+              </div>
               <div>
                 <label className="text-[11px] text-sub block mb-1">Nombre completo</label>
                 <input
@@ -795,12 +841,23 @@ export default function CatalogosPage() {
                   })}
                 </div>
               </div>
-              <button
-                type="submit"
-                className="w-full py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs cursor-pointer"
-              >
-                Registrar Especialista y Generar QR
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 rounded-xl bg-plum hover:bg-plum-soft text-paper font-medium text-xs cursor-pointer"
+                >
+                  {editingEspId ? "Guardar Cambios" : "Registrar Especialista y Generar QR"}
+                </button>
+                {editingEspId && (
+                  <button
+                    type="button"
+                    onClick={resetSpecialistForm}
+                    className="px-4 py-2.5 rounded-xl bg-paper border border-line hover:border-line-strong text-body text-xs font-medium cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                )}
+              </div>
             </form>
           )}
 
@@ -880,12 +937,17 @@ export default function CatalogosPage() {
                 return (
                   <div
                     key={sp.id}
-                    className="p-3 rounded-xl bg-paper border border-line text-xs flex justify-between items-center"
+                    className={`p-3 rounded-xl border text-xs flex justify-between items-center gap-3 ${
+                      editingEspId === sp.id
+                        ? "bg-lilac/50 border-plum"
+                        : "bg-paper border-line"
+                    }`}
                   >
-                    <div>
+                    <div className="min-w-0">
                       <div className="font-medium text-ink">{sp.full_name}</div>
                       <div className="text-sub">
-                        {sp.specialty} · QR: <span className="font-mono text-plum-soft">{sp.qr_code}</span>
+                        {sp.specialty} · Rotación #{sp.rotation_order} · QR:{" "}
+                        <span className="font-mono text-plum-soft">{sp.qr_code}</span>
                       </div>
                       {spSkills.length > 0 && (
                         <div className="text-[11px] text-sky-700 mt-0.5">
@@ -893,6 +955,17 @@ export default function CatalogosPage() {
                         </div>
                       )}
                     </div>
+                    {isAdminRole(userRole) && (
+                      <button
+                        type="button"
+                        onClick={() => startEditSpecialist(sp)}
+                        className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-card hover:bg-lilac border border-line-strong text-plum text-[11px] font-medium cursor-pointer transition"
+                        title={`Editar a ${sp.full_name}`}
+                      >
+                        <Pencil className="w-3 h-3" />
+                        <span>Editar</span>
+                      </button>
+                    )}
                   </div>
                 );
               })}
