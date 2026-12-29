@@ -204,7 +204,7 @@ export default function LoginPage() {
                 className="block animate-text-reveal"
                 style={{ animationDelay: "100ms" }}
               >
-                Belleza consciente.
+                Realzamos tu
               </span>
             </span>
             <span className="block overflow-hidden mt-1">
@@ -212,7 +212,7 @@ export default function LoginPage() {
                 className="block animate-text-reveal animate-title-shimmer"
                 style={{ animationDelay: "220ms" }}
               >
-                Tu espacio de calma.
+                belleza natural.
               </span>
             </span>
           </h2>
@@ -220,7 +220,7 @@ export default function LoginPage() {
             className="text-[15px] leading-relaxed text-[#4b3847] max-w-sm font-normal animate-fade-up"
             style={{ animationDelay: "320ms" }}
           >
-            Gestión intuitiva para tu centro de estética, spa y bienestar.
+            Especialistas en mirada, estética y bienestar integral.
           </p>
           <div
             className="flex flex-wrap gap-2 pt-1 text-[10px] uppercase tracking-[0.15em] text-[#4b3847] animate-fade-up"
