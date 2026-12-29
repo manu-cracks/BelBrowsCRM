@@ -2,10 +2,11 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarOff, Copy, FolderTree, KeyRound, Pencil, Plus, Search, Settings, ShieldCheck, Users } from "lucide-react";
+import { CalendarOff, Camera, Copy, FolderTree, KeyRound, Pencil, Plus, Search, Settings, ShieldCheck, Trash2, Users } from "lucide-react";
 import { formatSoles, solesToCents } from "@/lib/finance-math";
 import { getCategoryVisual } from "@/lib/category-theme";
 import { ToastBanner } from "@/components/ToastBanner";
+import { SpecialistCardsBoard } from "@/components/SpecialistCardsBoard";
 import { isAdminRole } from "@/lib/types";
 import type {
   AttendanceSettings,
@@ -32,6 +33,7 @@ export default function CatalogosPage() {
   const [subcategories, setSubcategories] = useState<ServiceSubcategory[]>([]);
   const [services, setServices] = useState<ServiceRecord[]>([]);
   const [specialists, setSpecialists] = useState<SpecialistRecord[]>([]);
+  const [allSpecialists, setAllSpecialists] = useState<SpecialistRecord[]>([]);
   const [skills, setSkills] = useState<SpecialistSkill[]>([]);
   const [blocks, setBlocks] = useState<SpecialistBlock[]>([]);
   const [salonConfig, setSalonConfig] = useState<SalonConfig | null>(null);
@@ -60,8 +62,14 @@ export default function CatalogosPage() {
   const [espName, setEspName] = useState("");
   const [espSpecialty, setEspSpecialty] = useState("Pestañas & Spa");
   const [espPhone, setEspPhone] = useState("");
+  const [espDni, setEspDni] = useState("");
+  const [espEmail, setEspEmail] = useState("");
   const [espRotation, setEspRotation] = useState("1");
   const [espCatIds, setEspCatIds] = useState<string[]>([]);
+  const [espPhotoFile, setEspPhotoFile] = useState<File | null>(null);
+  const [espPhotoPreview, setEspPhotoPreview] = useState<string | null>(null);
+  const [espExistingPhoto, setEspExistingPhoto] = useState<string | null>(null);
+  const [espRemovePhoto, setEspRemovePhoto] = useState(false);
 
   // Form Bloqueo Largo
   const [blkSpecId, setBlkSpecId] = useState("");
@@ -100,6 +108,7 @@ export default function CatalogosPage() {
       setSubcategories(d.subcategories || []);
       setServices(d.services || []);
       setSpecialists(d.specialists || []);
+      setAllSpecialists(d.allSpecialists || d.specialists || []);
       setSkills(d.skills || []);
       setBlocks(d.blocks || []);
       setSalonConfig(d.salonConfig);
@@ -233,6 +242,52 @@ export default function CatalogosPage() {
     }
   };
 
+  const compressProfilePhoto = (file: File): Promise<File> => {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const objectUrl = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(objectUrl);
+        const size = 400;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return reject(new Error("Canvas no disponible"));
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) return reject(new Error("No se pudo comprimir la foto"));
+            resolve(new File([blob], "profile.webp", { type: "image/webp" }));
+          },
+          "image/webp",
+          0.82
+        );
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error("Imagen inválida"));
+      };
+      img.src = objectUrl;
+    });
+  };
+
+  const handleSelectSpecialistPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.files?.[0];
+    if (!raw) return;
+    try {
+      const compressed = await compressProfilePhoto(raw);
+      setEspPhotoFile(compressed);
+      setEspPhotoPreview(URL.createObjectURL(compressed));
+      setEspRemovePhoto(false);
+    } catch {
+      setFeedback({ type: "err", text: "No se pudo procesar la foto seleccionada." });
+    }
+  };
+
   const startEditSpecialist = (sp: SpecialistRecord) => {
     setEditingEspId(sp.id);
     setEditingEspQr(sp.qr_code);
@@ -240,12 +295,18 @@ export default function CatalogosPage() {
     setEspName(sp.full_name);
     setEspSpecialty(sp.specialty);
     setEspPhone(sp.phone || "");
+    setEspDni(sp.dni || "");
+    setEspEmail(sp.email || "");
     setEspRotation(String(sp.rotation_order ?? 1));
+    setEspPhotoFile(null);
+    setEspPhotoPreview(null);
+    setEspExistingPhoto(sp.photo_url || null);
+    setEspRemovePhoto(false);
     const currentCatIds = skills
       .filter((sk) => sk.specialist_id === sp.id && sk.category_id)
       .map((sk) => sk.category_id as string);
     setEspCatIds(currentCatIds);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    document.getElementById("specialist-form-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const resetSpecialistForm = () => {
@@ -255,8 +316,14 @@ export default function CatalogosPage() {
     setEspName("");
     setEspSpecialty("Pestañas & Spa");
     setEspPhone("");
+    setEspDni("");
+    setEspEmail("");
     setEspRotation("1");
     setEspCatIds([]);
+    setEspPhotoFile(null);
+    setEspPhotoPreview(null);
+    setEspExistingPhoto(null);
+    setEspRemovePhoto(false);
   };
 
   const handleSaveSpecialist = async (e: React.FormEvent) => {
@@ -274,23 +341,90 @@ export default function CatalogosPage() {
         fullName: espName,
         specialty: espSpecialty,
         phone: espPhone,
+        dni: espDni,
+        email: espEmail,
         rotationOrder: Number(espRotation),
         categoryIds: espCatIds,
       }),
     });
-    const data = (await res.json()) as { error?: string; qrCode?: string };
+    const data = (await res.json()) as { error?: string; id?: string; qrCode?: string };
     if (!res.ok) {
       setFeedback({ type: "err", text: data.error || "Error guardando especialista." });
       return;
     }
+    const targetId = data.id || editingEspId;
+    if (targetId && espPhotoFile) {
+      const fd = new FormData();
+      fd.append("file", espPhotoFile);
+      await fetch(`/api/catalogs/specialist-photo/${targetId}`, { method: "POST", body: fd });
+    } else if (targetId && espRemovePhoto) {
+      await fetch(`/api/catalogs/specialist-photo/${targetId}`, { method: "DELETE" });
+    }
+
     resetSpecialistForm();
     setFeedback({
       type: "ok",
       text: isEditing
-        ? `Datos y habilidades de especialista actualizados (QR ${data.qrCode} conservado).`
+        ? `Ficha y habilidades actualizadas (QR ${data.qrCode} conservado).`
         : `Especialista registrada con QR ${data.qrCode} (caché KV actualizada).`,
     });
     loadCatalogs();
+  };
+
+  const handleToggleSpecialist = async (sp: SpecialistRecord) => {
+    setFeedback(null);
+    const nextActive = sp.is_active === 1 ? 0 : 1;
+    const res = await fetch("/api/catalogs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "toggle_specialist",
+        specialistId: sp.id,
+        isActive: nextActive,
+      }),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      setFeedback({ type: "err", text: data.error || "No se pudo cambiar el estado." });
+      return;
+    }
+    setFeedback({
+      type: "ok",
+      text: nextActive === 1 ? `${sp.full_name} reactivada.` : `${sp.full_name} desactivada.`,
+    });
+    loadCatalogs();
+  };
+
+  const handleDeleteSpecialist = async (sp: SpecialistRecord) => {
+    setFeedback(null);
+    const res = await fetch("/api/catalogs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "delete_specialist",
+        specialistId: sp.id,
+      }),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      setFeedback({ type: "err", text: data.error || "No se pudo eliminar especialista." });
+      return;
+    }
+    if (editingEspId === sp.id) resetSpecialistForm();
+    setFeedback({ type: "ok", text: `${sp.full_name} eliminada del equipo.` });
+    loadCatalogs();
+  };
+
+  const handleGivePermissionShortcut = (sp: SpecialistRecord) => {
+    setBlkSpecId(sp.id);
+    setFeedback({
+      type: "ok",
+      text: `Completa el rango de fechas y motivo para otorgar permiso a ${sp.full_name}.`,
+    });
+    document.getElementById("specialist-permission-card")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
   };
 
   const handleCreateBlock = async (e: React.FormEvent) => {
@@ -747,74 +881,165 @@ export default function CatalogosPage() {
       )}
 
       {tab === "especialistas" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {isAdminRole(userRole) && (
-            <form
-              onSubmit={handleSaveSpecialist}
-              className="bg-card border border-line rounded-2xl p-5 space-y-3 shadow-soft"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-[11px] font-medium uppercase tracking-[0.22em] text-ink">
-                  {editingEspId ? "Editar Especialista" : "Nueva Especialista (Sin Login)"}
-                </h2>
-                {editingEspId && (
-                  <button
-                    type="button"
-                    onClick={resetSpecialistForm}
-                    className="text-[11px] text-sub hover:text-plum underline cursor-pointer"
-                  >
-                    Cancelar edición
-                  </button>
-                )}
-              </div>
-              <div>
-                <label className="text-[11px] text-sub block mb-1">Nombre completo</label>
-                <input
-                  type="text"
-                  required
-                  value={espName}
-                  onChange={(e) => setEspName(e.target.value)}
-                  placeholder="Ej. María Gómez"
-                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
+        <div className="space-y-6">
+          {/* Tablero Vertical de Fichas de Personal */}
+          <SpecialistCardsBoard
+            specialists={allSpecialists}
+            skills={skills}
+            categories={categories}
+            isAdmin={isAdminRole(userRole)}
+            editingId={editingEspId}
+            onEdit={startEditSpecialist}
+            onGivePermission={handleGivePermissionShortcut}
+            onToggleActive={handleToggleSpecialist}
+            onDelete={handleDeleteSpecialist}
+          />
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {isAdminRole(userRole) && (
+              <form
+                id="specialist-form-card"
+                onSubmit={handleSaveSpecialist}
+                className="bg-card border border-line rounded-2xl p-5 space-y-3 shadow-soft"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-[11px] font-medium uppercase tracking-[0.22em] text-ink">
+                    {editingEspId ? "Editar Ficha de Especialista" : "Nueva Especialista (Sin Login)"}
+                  </h2>
+                  {editingEspId && (
+                    <button
+                      type="button"
+                      onClick={resetSpecialistForm}
+                      className="text-[11px] text-sub hover:text-plum underline cursor-pointer"
+                    >
+                      Cancelar edición
+                    </button>
+                  )}
+                </div>
+
+                {/* Foto de perfil opcional (R2 WebP 400x400) */}
+                <div className="flex items-center gap-3 p-3 rounded-xl bg-paper/75 border border-line">
+                  <div className="w-14 h-14 rounded-full overflow-hidden border border-[#c9b496] bg-[#faf8f5] shrink-0 flex items-center justify-center">
+                    {espPhotoPreview || (!espRemovePhoto && espExistingPhoto) ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={espPhotoPreview || espExistingPhoto || ""}
+                        alt="Vista previa"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src="/images/belbrows-logo-plum.png"
+                        alt="Bel Brows"
+                        className="w-10 h-10 object-contain"
+                      />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="text-[11px] font-medium text-ink">Foto de perfil (opcional)</div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-card hover:bg-lilac border border-line-strong text-[11px] text-plum font-medium cursor-pointer">
+                        <Camera className="w-3 h-3" />
+                        <span>Subir foto</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          onChange={handleSelectSpecialistPhoto}
+                          className="hidden"
+                        />
+                      </label>
+                      {(espPhotoPreview || (!espRemovePhoto && espExistingPhoto)) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEspPhotoFile(null);
+                            setEspPhotoPreview(null);
+                            setEspRemovePhoto(true);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[11px] cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>Quitar</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
                 <div>
-                  <label className="text-[11px] text-sub block mb-1">Especialidad</label>
+                  <label className="text-[11px] text-sub block mb-1">Nombre completo</label>
                   <input
                     type="text"
                     required
-                    value={espSpecialty}
-                    onChange={(e) => setEspSpecialty(e.target.value)}
-                    placeholder="Pestañas & Spa"
+                    value={espName}
+                    onChange={(e) => setEspName(e.target.value)}
+                    placeholder="Ej. María Gómez"
                     className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
                   />
                 </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-[11px] text-sub block mb-1">Especialidad</label>
+                    <input
+                      type="text"
+                      required
+                      value={espSpecialty}
+                      onChange={(e) => setEspSpecialty(e.target.value)}
+                      placeholder="Pestañas & Spa"
+                      className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-sub block mb-1">Celular (9 dígitos)</label>
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={9}
+                      pattern="[0-9]{9}"
+                      value={espPhone}
+                      onChange={(e) => setEspPhone(e.target.value.replace(/\D/g, "").slice(0, 9))}
+                      placeholder="Ej. 987654321"
+                      className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink font-mono"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-[11px] text-sub block mb-1">DNI (8 dígitos, opcional)</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={8}
+                      pattern="[0-9]{8}"
+                      value={espDni}
+                      onChange={(e) => setEspDni(e.target.value.replace(/\D/g, "").slice(0, 8))}
+                      placeholder="Ej. 72345678"
+                      className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-sub block mb-1">Correo (opcional)</label>
+                    <input
+                      type="email"
+                      value={espEmail}
+                      onChange={(e) => setEspEmail(e.target.value)}
+                      placeholder="Ej. maria@belbrows.pe"
+                      className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink"
+                    />
+                  </div>
+                </div>
                 <div>
-                  <label className="text-[11px] text-sub block mb-1">Celular (opcional)</label>
+                  <label className="text-[11px] text-sub block mb-1">Orden de rotación en agenda</label>
                   <input
-                    type="tel"
-                    inputMode="numeric"
-                    maxLength={9}
-                    pattern="[0-9]{9}"
-                    value={espPhone}
-                    onChange={(e) => setEspPhone(e.target.value.replace(/\D/g, "").slice(0, 9))}
-                    placeholder="Ej. 987654321"
-                    className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink font-mono"
+                    type="number"
+                    min="0"
+                    value={espRotation}
+                    onChange={(e) => setEspRotation(e.target.value)}
+                    placeholder="1"
+                    className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink tabular-nums"
                   />
                 </div>
-              </div>
-              <div>
-                <label className="text-[11px] text-sub block mb-1">Orden de rotación en agenda</label>
-                <input
-                  type="number"
-                  min="0"
-                  value={espRotation}
-                  onChange={(e) => setEspRotation(e.target.value)}
-                  placeholder="1"
-                  className="w-full px-3 py-2 rounded-xl bg-paper border border-line text-xs text-ink tabular-nums"
-                />
-              </div>
               <div className="space-y-1.5">
                 <div className="text-xs text-sub">Habilidades por Categoría:</div>
                 <div className="flex flex-wrap gap-2">
@@ -863,6 +1088,7 @@ export default function CatalogosPage() {
 
           {/* Bloqueos y Permisos Largos */}
           <form
+            id="specialist-permission-card"
             onSubmit={handleCreateBlock}
             className="bg-card border border-line rounded-2xl p-5 space-y-3 shadow-soft"
           >
@@ -922,59 +1148,13 @@ export default function CatalogosPage() {
               Bloquear Agenda en Rango
             </button>
           </form>
+          </div>
 
-          {/* Listado Especialistas y Bloqueos */}
-          <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-card border border-line rounded-2xl p-5 space-y-2 shadow-soft">
-              <h3 className="text-[10px] font-medium uppercase tracking-[0.22em] text-sub">
-                Equipo Activo ({specialists.length})
-              </h3>
-              {specialists.map((sp) => {
-                const spSkills = skills
-                  .filter((sk) => sk.specialist_id === sp.id)
-                  .map((sk) => categories.find((c) => c.id === sk.category_id)?.name)
-                  .filter(Boolean);
-                return (
-                  <div
-                    key={sp.id}
-                    className={`p-3 rounded-xl border text-xs flex justify-between items-center gap-3 ${
-                      editingEspId === sp.id
-                        ? "bg-lilac/50 border-plum"
-                        : "bg-paper border-line"
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="font-medium text-ink">{sp.full_name}</div>
-                      <div className="text-sub">
-                        {sp.specialty} · Rotación #{sp.rotation_order} · QR:{" "}
-                        <span className="font-mono text-plum-soft">{sp.qr_code}</span>
-                      </div>
-                      {spSkills.length > 0 && (
-                        <div className="text-[11px] text-sky-700 mt-0.5">
-                          Habilidades: {spSkills.join(", ")}
-                        </div>
-                      )}
-                    </div>
-                    {isAdminRole(userRole) && (
-                      <button
-                        type="button"
-                        onClick={() => startEditSpecialist(sp)}
-                        className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-card hover:bg-lilac border border-line-strong text-plum text-[11px] font-medium cursor-pointer transition"
-                        title={`Editar a ${sp.full_name}`}
-                      >
-                        <Pencil className="w-3 h-3" />
-                        <span>Editar</span>
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="bg-card border border-line rounded-2xl p-5 space-y-2 shadow-soft">
-              <h3 className="text-[10px] font-medium uppercase tracking-[0.22em] text-sub">
-                Bloqueos Activos ({blocks.length})
-              </h3>
+          {/* Bloqueos Activos en Agenda */}
+          <div className="bg-card border border-line rounded-2xl p-5 space-y-2 shadow-soft">
+            <h3 className="text-[10px] font-medium uppercase tracking-[0.22em] text-sub">
+              Bloqueos Activos ({blocks.length})
+            </h3>
               {blocks.length === 0 ? (
                 <div className="flex flex-col items-center justify-center text-center py-8 px-4 rounded-xl bg-paper/60 border border-dashed border-line gap-2">
                   <CalendarOff className="w-5 h-5 text-sub" />
@@ -1002,7 +1182,6 @@ export default function CatalogosPage() {
                   </div>
                 ))
               )}
-            </div>
           </div>
         </div>
       )}

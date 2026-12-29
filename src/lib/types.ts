@@ -91,6 +91,9 @@ export interface SpecialistRecord {
   rotation_order: number;
   qr_code: string;
   phone: string | null;
+  dni?: string | null;
+  email?: string | null;
+  photo_url?: string | null;
   is_active: number;
 }
 
